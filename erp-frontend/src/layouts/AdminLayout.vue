@@ -218,29 +218,13 @@
           </el-menu-item>
         </el-sub-menu>
 
-        <!-- 7. Cụm: Giải trí & Game -->
-        <el-sub-menu index="group-entertainment">
+        <!-- 7. Mục đơn gọn gàng: Trung tâm Giải trí & Kho Game -->
+        <el-menu-item index="/games">
+          <el-icon><VideoPlay /></el-icon>
           <template #title>
-            <el-icon class="menu-cluster-icon"><VideoPlay /></el-icon>
-            <span class="menu-title-text">Giải trí &amp; Game</span>
+            <span class="menu-title-text">Trung tâm Giải trí</span>
           </template>
-          <li class="el-menu-item" @click="launchGameNsoQuick">
-            <el-icon><VideoPlay /></el-icon>
-            <span class="menu-title-text">Mở Game NSO</span>
-          </li>
-          <el-menu-item index="/game-nso">
-            <el-icon><Management /></el-icon>
-            <template #title>
-              <span class="menu-title-text">Quản trị Game NSO</span>
-            </template>
-          </el-menu-item>
-          <el-menu-item v-if="authStore.isAdmin || authStore.user?.role === 'MANAGER'" index="/game-nso?tab=gm-tools">
-            <el-icon><Operation /></el-icon>
-            <template #title>
-              <span class="menu-title-text">Tiện ích GM &amp; Bang hội</span>
-            </template>
-          </el-menu-item>
-        </el-sub-menu>
+        </el-menu-item>
       </el-menu>
 
       <!-- Bottom Info Card (Figma Match) -->
@@ -421,25 +405,11 @@
           </el-menu-item>
         </el-sub-menu>
 
-        <!-- 7. Giải trí & Game -->
-        <el-sub-menu index="m-group-entertainment">
-          <template #title>
-            <el-icon class="menu-cluster-icon"><VideoPlay /></el-icon>
-            <span>Giải trí &amp; Game</span>
-          </template>
-          <li class="el-menu-item" @click="launchGameNsoQuick(); mobileDrawerVisible = false">
-            <el-icon><VideoPlay /></el-icon>
-            <span>Mở Game NSO</span>
-          </li>
-          <el-menu-item index="/game-nso">
-            <el-icon><Management /></el-icon>
-            <template #title>Quản trị Game NSO</template>
-          </el-menu-item>
-          <el-menu-item v-if="authStore.isAdmin || authStore.user?.role === 'MANAGER'" index="/game-nso?tab=gm-tools">
-            <el-icon><Operation /></el-icon>
-            <template #title>Tiện ích GM &amp; Bang hội</template>
-          </el-menu-item>
-        </el-sub-menu>
+        <!-- 7. Trung tâm Giải trí & Kho Game -->
+        <el-menu-item index="/games">
+          <el-icon><VideoPlay /></el-icon>
+          <template #title>Trung tâm Giải trí</template>
+        </el-menu-item>
       </el-menu>
     </el-drawer>
 
@@ -786,7 +756,8 @@ const currentRouteTitle = computed(() => {
   if (route.path.startsWith('/products')) return 'Quản lý Sản phẩm'
   if (route.path.startsWith('/users')) return 'Quản lý Tài khoản'
   if (route.path.startsWith('/activity-logs')) return 'Nhật ký Thao tác'
-  if (route.path.startsWith('/game-nso')) return 'Giải trí & Game NSO'
+  if (route.path.startsWith('/games')) return 'Trung tâm Giải trí'
+  if (route.path.startsWith('/game-nso')) return 'Quản trị Game NSO'
   if (route.path.startsWith('/announcements')) return 'Quản lý Thông báo'
   if (route.path.startsWith('/jobs')) return 'Tác vụ tự động & Cron Jobs'
   if (route.path.startsWith('/settings')) return 'Cài đặt hệ thống'
@@ -798,7 +769,8 @@ const currentRouteBreadcrumb = computed(() => {
   if (route.path.startsWith('/products')) return 'Kho hàng & Sản phẩm'
   if (route.path.startsWith('/users')) return 'Danh sách nhân sự'
   if (route.path.startsWith('/activity-logs')) return 'Kiểm toán & Truy vết'
-  if (route.path.startsWith('/game-nso')) return 'Trung tâm Giải trí NSO'
+  if (route.path.startsWith('/games')) return 'Kho Game & Giải trí'
+  if (route.path.startsWith('/game-nso')) return 'Quản trị Ninja School Online'
   if (route.path.startsWith('/announcements')) return 'Cài đặt truyền thông'
   if (route.path.startsWith('/jobs')) return 'Lập lịch hệ thống'
   if (route.path.startsWith('/settings')) return 'Trung tâm cấu hình & Phân quyền'

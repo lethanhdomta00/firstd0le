@@ -16,6 +16,9 @@
       </div>
 
       <div class="header-actions">
+        <el-button size="small" plain @click="$router.push('/games')">
+          <span>← Sảnh Game</span>
+        </el-button>
         <el-button size="small" :loading="statusLoading" @click="fetchOverview">
           <el-icon><Refresh /></el-icon>
           <span>Làm mới</span>
@@ -82,6 +85,76 @@
             <div class="guide-right">
               <el-button type="primary" size="large" :loading="launchingClient" @click="handleLaunchClient">
                 🎮 VÀO CHƠI NGAY (MỞ CLIENT)
+              </el-button>
+            </div>
+          </div>
+
+          <!-- Bảng điều khiển Server từ xa (Web Remote Control) -->
+          <div v-if="canManage" class="remote-control-box">
+            <div class="rc-header">
+              <h3>🎛️ Bảng Điều Khiển Server Từ Xa (Thay thế Swing Console khi lên VPS)</h3>
+              <span class="rc-sub">Gửi lệnh trực tiếp vào RAM Game Server đang chạy qua ERP Sync Worker</span>
+            </div>
+
+            <div class="rc-broadcast-row">
+              <el-input
+                v-model="broadcastMsg"
+                size="small"
+                placeholder="Nhập nội dung thông báo phát toàn Server (hiển thị giữa màn hình game)..."
+                clearable
+                @keyup.enter="handleServerCommand('GLOBAL_CHAT')"
+              />
+              <el-button
+                size="small"
+                type="primary"
+                :loading="cmdLoading"
+                :disabled="!overview.serverOnline"
+                @click="handleServerCommand('GLOBAL_CHAT')"
+              >
+                📢 Gửi Thông Báo Toàn SV
+              </el-button>
+            </div>
+
+            <div class="rc-actions-row">
+              <el-button
+                size="small"
+                type="success"
+                plain
+                :loading="cmdLoading"
+                :disabled="!overview.serverOnline"
+                @click="handleServerCommand('SAVE_ALL')"
+              >
+                💾 Lưu Toàn Bộ Data (Player/Clan/Shinwa)
+              </el-button>
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :loading="cmdLoading"
+                :disabled="!overview.serverOnline"
+                @click="handleServerCommand('RELOAD_DATA')"
+              >
+                🔄 Reload Item / Gosho / Exp / ShopCoin
+              </el-button>
+              <el-button
+                size="small"
+                type="info"
+                plain
+                :loading="cmdLoading"
+                :disabled="!overview.serverOnline"
+                @click="handleServerCommand('OPTIMIZE_MEM')"
+              >
+                🧹 Tối Ưu RAM JVM
+              </el-button>
+              <el-button
+                size="small"
+                type="danger"
+                plain
+                :loading="cmdLoading"
+                :disabled="!overview.serverOnline"
+                @click="confirmMaintenance"
+              >
+                ⛔ Bảo Trì &amp; Đóng Server
               </el-button>
             </div>
           </div>
@@ -174,6 +247,9 @@
               <template #prefix><el-icon><Search /></el-icon></template>
             </el-input>
             <el-button size="small" type="primary" plain @click="fetchPlayers(true)">Tìm</el-button>
+            <el-button size="small" type="success" @click="openCreateSampleModal">
+              + Tạo nhân vật mẫu
+            </el-button>
           </div>
 
           <el-table v-loading="playersLoading" :data="playersList" size="small" stripe height="calc(100vh - 340px)">
@@ -206,10 +282,11 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="Thao tác" width="210" fixed="right">
+            <el-table-column label="Thao tác" width="300" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" @click="openBuffModal(row)">⚡ Buff Toàn diện</el-button>
                 <el-button link type="info" size="small" @click="openBagModal(row)">🎒 Xem Túi đồ</el-button>
+                <el-button link type="warning" size="small" @click="handleSkipTasks(row)">⏭️ Bỏ hết NV</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -636,24 +713,182 @@
     </el-dialog>
 
     <!-- Modal Xem Túi đồ Trực quan -->
-    <el-dialog v-model="bagVisible" :title="'🎒 Hành trang nhân vật: ' + (bagTarget?.name || '')" width="780px" destroy-on-close>
+    <el-dialog v-model="bagVisible" :title="'🎒 Hành trang nhân vật: ' + (bagTarget?.name || '')" width="min(1080px, 95vw)" top="3vh" destroy-on-close>
       <div class="give-item-bar">
-        <el-input-number v-model="giveItemForm.itemId" :min="0" size="small" placeholder="ID Item" style="width: 120px" />
-        <el-input-number v-model="giveItemForm.quantity" :min="1" :max="9999" size="small" placeholder="SL" style="width: 105px" />
-        <el-checkbox v-model="giveItemForm.isLock" size="small">Khóa đồ</el-checkbox>
-        <el-button size="small" type="success" :loading="giveItemSaving" @click="submitGiveItem">
-          + Gửi Item vào túi
-        </el-button>
+        <div class="give-item-controls">
+          <span class="bar-label">ID:</span>
+          <el-input-number v-model="giveItemForm.itemId" :min="0" size="small" placeholder="ID" style="width: 92px" />
+          <span class="bar-label">SL:</span>
+          <el-input-number v-model="giveItemForm.quantity" :min="1" :max="9999" size="small" placeholder="SL" style="width: 84px" />
+          <el-checkbox v-model="giveItemForm.isLock" size="small">Khóa</el-checkbox>
+          <el-button size="small" type="success" :loading="giveItemSaving" @click="submitGiveItem">
+            + Gửi Item
+          </el-button>
+        </div>
+        <div class="bag-filter-controls">
+          <el-input v-model="bagSearch" size="small" clearable placeholder="Tìm tên hoặc ID..." style="width: 155px" />
+          <el-button-group size="small">
+            <el-button :type="bagViewMode === 'table' ? 'primary' : ''" @click="bagViewMode = 'table'">Bảng gọn</el-button>
+            <el-button :type="bagViewMode === 'grid' ? 'primary' : ''" @click="bagViewMode = 'grid'">Lưới</el-button>
+          </el-button-group>
+          <el-button
+            v-if="filteredBagItems.length > 0 && bagViewMode === 'grid'"
+            size="small"
+            @click="toggleSelectAllFiltered"
+          >
+            {{ allFilteredSelected ? 'Bỏ chọn' : 'Chọn tất cả' }}
+          </el-button>
+          <el-button
+            v-if="selectedBagSlots.length > 0"
+            size="small"
+            type="danger"
+            :loading="batchDeleting"
+            @click="confirmBatchRemoveBagItems"
+          >
+            Xóa đã chọn ({{ selectedBagSlots.length }})
+          </el-button>
+          <el-tag size="small" type="info">{{ filteredBagItems.length }}/{{ bagItems.length }} ô</el-tag>
+          <el-button size="small" :loading="bagLoading" @click="openBagModal(bagTarget)">Làm mới</el-button>
+        </div>
       </div>
 
-      <div v-loading="bagLoading" class="bag-grid-container">
-        <div v-if="!bagLoading && bagItems.length === 0" class="bag-empty">
-          Túi đồ hiện đang trống.
+      <div v-if="bagViewMode === 'table'" v-loading="bagLoading" class="bag-table-wrap">
+        <div v-if="!bagLoading && filteredBagItems.length === 0" class="bag-empty">
+          {{ bagItems.length === 0 ? 'Túi đồ hiện đang trống.' : 'Không tìm thấy vật phẩm phù hợp.' }}
         </div>
-        <div v-for="(slot, idx) in bagItems" :key="idx" class="bag-slot-card" :title="slot.description || slot.name || ('Item #' + slot.id)">
+        <table v-else class="bag-compact-table">
+          <thead>
+            <tr>
+              <th style="width: 32px; text-align: center">
+                <input
+                  type="checkbox"
+                  class="slot-checkbox"
+                  :checked="allFilteredSelected"
+                  title="Chọn / Bỏ chọn tất cả"
+                  @change="toggleSelectAllFiltered"
+                />
+              </th>
+              <th style="width: 48px">Ô</th>
+              <th style="width: 40px; text-align: center">Ảnh</th>
+              <th>Tên vật phẩm</th>
+              <th style="width: 68px">ID</th>
+              <th style="width: 72px; text-align: right">SL</th>
+              <th style="width: 66px; text-align: center">Cấp +</th>
+              <th style="width: 110px; text-align: center">Trạng thái</th>
+              <th style="width: 130px; text-align: center">Thời hạn</th>
+              <th style="width: 80px; text-align: center">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(slot, idx) in pagedBagItems"
+              :key="(slot.index ?? idx) + '-' + slot.id"
+              :class="{ 'is-selected': isSlotSelected(slot, idx) }"
+              :title="slot.description || slot.name || ('Item #' + slot.id)"
+              @click="toggleSlotSelection(slot, idx)"
+            >
+              <td style="text-align: center">
+                <input
+                  type="checkbox"
+                  class="slot-checkbox"
+                  :checked="isSlotSelected(slot, idx)"
+                  @click.stop="toggleSlotSelection(slot, idx)"
+                />
+              </td>
+              <td class="td-mono">#{{ slot.index ?? idx }}</td>
+              <td style="text-align: center">
+                <img
+                  v-if="slot.icon !== null && slot.icon !== undefined"
+                  :src="getItemIconUrl(slot.icon)"
+                  alt=""
+                  class="bag-table-icon"
+                  @error="onIconError"
+                />
+                <span v-else class="slot-fallback-id">{{ slot.id }}</span>
+              </td>
+              <td class="td-name">{{ slot.name || ('Item #' + slot.id) }}</td>
+              <td class="td-mono">#{{ slot.id }}</td>
+              <td class="td-mono" style="text-align: right; font-weight: 700">x{{ slot.quantity ?? 1 }}</td>
+              <td style="text-align: center">
+                <span v-if="slot.upgrade" class="slot-upgrade">+{{ slot.upgrade }}</span>
+                <span v-else class="td-muted">-</span>
+              </td>
+              <td style="text-align: center">
+                <span v-if="slot.isLock" class="bag-badge badge-lock">🔒 Khóa</span>
+                <span v-else class="bag-badge badge-free">GD được</span>
+              </td>
+              <td class="td-mono" style="text-align: center; font-size: 11.5px">
+                <span v-if="slot.expire && slot.expire > 0" class="bag-badge badge-timed">{{ formatBagExpire(slot.expire) }}</span>
+                <span v-else class="bag-badge badge-perm">Vĩnh viễn</span>
+              </td>
+              <td style="text-align: center">
+                <div class="slot-row-actions">
+                  <button
+                    type="button"
+                    class="slot-edit-btn"
+                    title="Chỉnh trạng thái & thời hạn"
+                    @click.stop="openEditBagItem(slot, idx)"
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    class="slot-del-btn"
+                    :disabled="removingSlotIndex === (slot.index ?? idx)"
+                    title="Xóa vật phẩm khỏi túi"
+                    @click.stop="confirmRemoveBagItem(slot, idx)"
+                  >
+                    ×
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div v-else v-loading="bagLoading" class="bag-grid-container">
+        <div v-if="!bagLoading && pagedBagItems.length === 0" class="bag-empty">
+          {{ bagItems.length === 0 ? 'Túi đồ hiện đang trống.' : 'Không tìm thấy vật phẩm phù hợp.' }}
+        </div>
+        <div
+          v-for="(slot, idx) in pagedBagItems"
+          :key="(slot.index ?? idx) + '-' + slot.id"
+          class="bag-slot-card"
+          :class="{ 'is-selected': isSlotSelected(slot, idx) }"
+          :title="slot.description || slot.name || ('Item #' + slot.id)"
+          @click="toggleSlotSelection(slot, idx)"
+        >
           <div class="slot-top-row">
-            <span class="slot-idx">#{{ slot.index ?? idx }}</span>
-            <span v-if="slot.isLock" class="slot-lock" title="Vật phẩm đã khóa">🔒</span>
+            <div class="slot-top-left">
+              <input
+                type="checkbox"
+                class="slot-checkbox"
+                :checked="isSlotSelected(slot, idx)"
+                @click.stop="toggleSlotSelection(slot, idx)"
+              />
+              <span class="slot-idx">#{{ slot.index ?? idx }}</span>
+            </div>
+            <div class="slot-top-actions">
+              <span v-if="slot.isLock" class="slot-lock" title="Vật phẩm đã khóa">🔒</span>
+              <button
+                type="button"
+                class="slot-edit-btn"
+                title="Chỉnh trạng thái & thời hạn"
+                @click.stop="openEditBagItem(slot, idx)"
+              >
+                ✎
+              </button>
+              <button
+                type="button"
+                class="slot-del-btn"
+                :disabled="removingSlotIndex === (slot.index ?? idx)"
+                title="Xóa vật phẩm khỏi túi"
+                @click.stop="confirmRemoveBagItem(slot, idx)"
+              >
+                ×
+              </button>
+            </div>
           </div>
           <div class="slot-icon-wrap">
             <img
@@ -667,12 +902,118 @@
             <span class="slot-qty-badge">x{{ slot.quantity ?? 1 }}</span>
           </div>
           <div class="slot-name">{{ slot.name || ('Item #' + slot.id) }}</div>
-          <div class="slot-meta">ID: {{ slot.id }} <span v-if="slot.upgrade">• +{{ slot.upgrade }}</span></div>
+          <div class="slot-meta">
+            <span>#{{ slot.id }}</span>
+            <span v-if="slot.upgrade" class="slot-upgrade">+{{ slot.upgrade }}</span>
+            <span v-if="slot.expire && slot.expire > 0" class="slot-timed" :title="formatBagExpire(slot.expire)">⏳</span>
+          </div>
         </div>
       </div>
 
       <template #footer>
-        <el-button size="small" @click="bagVisible = false">Đóng</el-button>
+        <div class="bag-modal-footer">
+          <el-pagination
+            v-if="filteredBagItems.length > 0"
+            v-model:current-page="bagPage"
+            v-model:page-size="bagPageSize"
+            :page-sizes="[12, 20, 36, 60]"
+            :total="filteredBagItems.length"
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+          <span v-else class="bag-footer-hint">Mẹo: Click vào ô vật phẩm để chọn nhiều và xóa hàng loạt.</span>
+          <el-button size="small" @click="bagVisible = false">Đóng</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- Modal Chỉnh Trạng thái & Thời hạn Item trong Túi -->
+    <el-dialog v-model="editBagItemVisible" :title="'✎ Chỉnh ô #' + (editBagItemForm.slotIndex ?? '') + ' - ' + editBagItemForm.name" width="420px" destroy-on-close>
+      <el-form label-position="top" size="small">
+        <el-form-item label="Trạng thái giao dịch">
+          <el-radio-group v-model="editBagItemForm.isLock">
+            <el-radio :value="true">🔒 Đã khóa (Không GD)</el-radio>
+            <el-radio :value="false">✅ Giao dịch được</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="Thời hạn sử dụng">
+          <el-radio-group v-model="editBagItemForm.isPermanent" style="margin-bottom: 8px">
+            <el-radio :value="true">♾️ Vĩnh viễn</el-radio>
+            <el-radio :value="false">⏳ Có thời hạn</el-radio>
+          </el-radio-group>
+          <el-date-picker
+            v-if="!editBagItemForm.isPermanent"
+            v-model="editBagItemForm.expireDate"
+            type="datetime"
+            placeholder="Chọn ngày giờ hết hạn"
+            format="DD/MM/YYYY HH:mm:ss"
+            value-format="x"
+            style="width: 100%"
+          />
+          <div v-if="!editBagItemForm.isPermanent" style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap">
+            <el-button size="small" @click="setQuickBagExpireDays(1)">+1 ngày</el-button>
+            <el-button size="small" @click="setQuickBagExpireDays(7)">+7 ngày</el-button>
+            <el-button size="small" @click="setQuickBagExpireDays(30)">+30 ngày</el-button>
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button size="small" @click="editBagItemVisible = false">Hủy</el-button>
+        <el-button size="small" type="primary" :loading="editBagItemSaving" @click="submitEditBagItem">Lưu thay đổi</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Modal Tạo nhanh Nhân vật Mẫu Full Đồ -->
+    <el-dialog v-model="createSampleVisible" title="✨ Tạo nhanh Nhân vật Mẫu (Full 10x +16 & Trang bị 2)" width="480px" destroy-on-close>
+      <el-form label-position="top" size="small">
+        <el-form-item label="Thuộc tài khoản">
+          <el-select v-model="createSampleForm.userId" filterable placeholder="Chọn tài khoản..." style="width: 100%">
+            <el-option
+              v-for="u in usersList"
+              :key="u.id"
+              :label="u.username + ' (#' + u.id + ')'"
+              :value="u.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="Tên nhân vật (4-15 ký tự chữ/số không dấu)">
+          <el-input v-model="createSampleForm.name" maxlength="15" placeholder="Ví dụ: testkunai" />
+        </el-form-item>
+        <el-row :gutter="12">
+          <el-col :span="14">
+            <el-form-item label="Chọn Hệ / Phái">
+              <el-select v-model="createSampleForm.charClass" style="width: 100%">
+                <el-option :value="1" label="1 - Kiếm (Hệ Hỏa)" />
+                <el-option :value="2" label="2 - Tiêu (Hệ Hỏa)" />
+                <el-option :value="3" label="3 - Kunai (Hệ Thủy)" />
+                <el-option :value="4" label="4 - Cung (Hệ Thủy)" />
+                <el-option :value="5" label="5 - Đao (Hệ Phong)" />
+                <el-option :value="6" label="6 - Quạt (Hệ Phong)" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="10">
+            <el-form-item label="Giới tính">
+              <el-radio-group v-model="createSampleForm.gender">
+                <el-radio :value="1">Nam</el-radio>
+                <el-radio :value="0">Nữ</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <div class="sample-summary-box">
+          <strong>Gói trang bị mẫu tự động khởi tạo:</strong>
+          <ul>
+            <li>Cấp 130, 100M Xu & Yên, 60 ô túi/rương, Full Skill Max & Đã mở toàn bộ Map.</li>
+            <li>10 món 10x +16 đúng phái/giới tính/hệ, Tinh luyện & Khai hóa Max Lv9.</li>
+            <li>Khảm đủ 4 viên Ngọc cấp 10 Max chỉ số trên toàn bộ trang bị.</li>
+            <li>Full Trang bị 2 (Pet Ứng Long, Mặt nạ, Yoroi, Nhẫn thuật GT, Linh Ấn Lv90, Bí kíp) + Thú cưỡi Sói Lv99.</li>
+          </ul>
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button size="small" @click="createSampleVisible = false">Hủy</el-button>
+        <el-button size="small" type="success" :loading="createSampleSaving" @click="submitCreateSample">Tạo nhân vật ngay</el-button>
       </template>
     </el-dialog>
 
@@ -750,7 +1091,7 @@
 <script setup>
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { useAuthStore } from '../store/auth'
 import api from '../api'
@@ -802,6 +1143,8 @@ const activeTab = ref('overview')
 const statusLoading = ref(false)
 const launchingClient = ref(false)
 const startingServer = ref(false)
+const cmdLoading = ref(false)
+const broadcastMsg = ref('')
 
 const overview = reactive({
   serverOnline: false,
@@ -847,8 +1190,58 @@ const bagVisible = ref(false)
 const bagLoading = ref(false)
 const bagTarget = ref(null)
 const bagItems = ref([])
+const bagSearch = ref('')
+const bagViewMode = ref('table')
+const bagPage = ref(1)
+const bagPageSize = ref(12)
+const removingSlotIndex = ref(null)
+const selectedBagSlots = ref([])
+const batchDeleting = ref(false)
+const editBagItemVisible = ref(false)
+const editBagItemSaving = ref(false)
+const editBagItemForm = reactive({
+  slotIndex: null,
+  itemId: 0,
+  name: '',
+  isLock: false,
+  isPermanent: true,
+  expireDate: null
+})
 const giveItemSaving = ref(false)
 const giveItemForm = reactive({ itemId: 0, quantity: 1, isLock: false })
+const createSampleVisible = ref(false)
+const createSampleSaving = ref(false)
+const createSampleForm = reactive({
+  userId: null,
+  name: '',
+  charClass: 3,
+  gender: 1
+})
+
+const filteredBagItems = computed(() => {
+  const kw = bagSearch.value.trim().toLowerCase()
+  if (!kw) return bagItems.value
+  return bagItems.value.filter((slot) => {
+    const name = String(slot.name || '').toLowerCase()
+    const idStr = String(slot.id ?? '')
+    return name.includes(kw) || idStr.includes(kw)
+  })
+})
+
+const pagedBagItems = computed(() => {
+  const start = (bagPage.value - 1) * bagPageSize.value
+  return filteredBagItems.value.slice(start, start + bagPageSize.value)
+})
+
+watch(bagSearch, () => {
+  bagPage.value = 1
+})
+
+const allFilteredSelected = computed(() => {
+  if (filteredBagItems.value.length === 0) return false
+  const selectedSet = new Set(selectedBagSlots.value.map((s) => s.slotIndex))
+  return filteredBagItems.value.every((slot, idx) => selectedSet.has(slot.index ?? idx))
+})
 
 // Items tab
 const itemsLoading = ref(false)
@@ -965,6 +1358,39 @@ async function handleStartServer() {
   }
 }
 
+async function handleServerCommand(cmdType) {
+  if (cmdType === 'GLOBAL_CHAT' && !broadcastMsg.value.trim()) {
+    ElMessage.warning('Vui lòng nhập nội dung thông báo!')
+    return
+  }
+  cmdLoading.value = true
+  try {
+    const res = await api.post('/game-nso/server-command', {
+      cmdType,
+      message: cmdType === 'GLOBAL_CHAT' ? broadcastMsg.value.trim() : ''
+    })
+    ElMessage.success(res?.data?.message || 'Đã gửi lệnh thành công!')
+    if (cmdType === 'GLOBAL_CHAT') broadcastMsg.value = ''
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.message || 'Không thể gửi lệnh điều khiển!')
+  } finally {
+    cmdLoading.value = false
+  }
+}
+
+async function confirmMaintenance() {
+  try {
+    await ElMessageBox.confirm(
+      'Máy chủ Game NSO sẽ đếm ngược 1 phút để lưu dữ liệu và đóng kết nối. Bạn chắc chắn muốn bảo trì?',
+      'Xác nhận Bảo trì Server Game',
+      { type: 'warning', confirmButtonText: 'Bảo trì ngay', cancelButtonText: 'Hủy' }
+    )
+    await handleServerCommand('MAINTENANCE')
+  } catch {
+    // Hủy bỏ
+  }
+}
+
 async function fetchUsers(resetPage = false) {
   if (resetPage) usersPage.value = 1
   usersLoading.value = true
@@ -1070,9 +1496,29 @@ async function submitBuff() {
   }
 }
 
+async function handleSkipTasks(row) {
+  try {
+    await ElMessageBox.confirm(
+      `Xác nhận bỏ hết toàn bộ nhiệm vụ chính tuyến (nhảy tới taskId = 42) cho nhân vật "${row.name}"?`,
+      'Bỏ hết nhiệm vụ',
+      { confirmButtonText: 'Hoàn thành ngay', cancelButtonText: 'Hủy', type: 'warning' }
+    )
+    const res = await api.post(`/game-nso/players/${row.id}/skip-tasks`)
+    ElMessage.success(res?.data?.message || 'Đã bỏ hết nhiệm vụ thành công!')
+    fetchPlayers(false)
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') {
+      ElMessage.error(err?.response?.data?.message || 'Không thể bỏ nhiệm vụ!')
+    }
+  }
+}
+
 async function openBagModal(row) {
+  if (!row) return
   bagTarget.value = row
   bagItems.value = []
+  selectedBagSlots.value = []
+  bagPage.value = 1
   bagVisible.value = true
   bagLoading.value = true
   try {
@@ -1082,6 +1528,179 @@ async function openBagModal(row) {
     ElMessage.error('Không thể tải chi tiết túi đồ!')
   } finally {
     bagLoading.value = false
+  }
+}
+
+function formatBagExpire(expireMs) {
+  if (!expireMs || expireMs <= 0) return 'Vĩnh viễn'
+  const d = new Date(Number(expireMs))
+  if (Number.isNaN(d.getTime())) return 'Có hạn'
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function openEditBagItem(slot, fallbackIdx) {
+  const slotIndex = slot.index ?? fallbackIdx
+  const hasExpire = Boolean(slot.expire && Number(slot.expire) > 0)
+  editBagItemForm.slotIndex = slotIndex
+  editBagItemForm.itemId = slot.id
+  editBagItemForm.name = slot.name || ('Item #' + slot.id)
+  editBagItemForm.isLock = Boolean(slot.isLock)
+  editBagItemForm.isPermanent = !hasExpire
+  editBagItemForm.expireDate = hasExpire ? Number(slot.expire) : Date.now() + 86400000
+  editBagItemVisible.value = true
+}
+
+function setQuickBagExpireDays(days) {
+  editBagItemForm.isPermanent = false
+  editBagItemForm.expireDate = Date.now() + days * 86400000
+}
+
+async function submitEditBagItem() {
+  if (!bagTarget.value || editBagItemForm.slotIndex === null) return
+  const expireVal = editBagItemForm.isPermanent
+    ? -1
+    : Number(editBagItemForm.expireDate || (Date.now() + 86400000))
+
+  editBagItemSaving.value = true
+  try {
+    const res = await api.patch(`/game-nso/players/${bagTarget.value.id}/bag/${editBagItemForm.slotIndex}`, {
+      itemId: editBagItemForm.itemId,
+      isLock: editBagItemForm.isLock,
+      expire: expireVal
+    })
+    ElMessage.success(res?.data?.message || 'Đã cập nhật vật phẩm!')
+    bagItems.value = bagItems.value.map((s, i) => {
+      if ((s.index ?? i) === editBagItemForm.slotIndex) {
+        return { ...s, isLock: editBagItemForm.isLock, expire: expireVal }
+      }
+      return s
+    })
+    editBagItemVisible.value = false
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.message || 'Không thể cập nhật vật phẩm!')
+  } finally {
+    editBagItemSaving.value = false
+  }
+}
+
+function isSlotSelected(slot, fallbackIdx) {
+  const slotIndex = slot.index ?? fallbackIdx
+  return selectedBagSlots.value.some((s) => s.slotIndex === slotIndex)
+}
+
+function toggleSlotSelection(slot, fallbackIdx) {
+  const slotIndex = slot.index ?? fallbackIdx
+  const exists = selectedBagSlots.value.some((s) => s.slotIndex === slotIndex)
+  if (exists) {
+    selectedBagSlots.value = selectedBagSlots.value.filter((s) => s.slotIndex !== slotIndex)
+  } else {
+    selectedBagSlots.value = [...selectedBagSlots.value, { slotIndex, itemId: slot.id }]
+  }
+}
+
+function toggleSelectAllFiltered() {
+  if (allFilteredSelected.value) {
+    const filteredSet = new Set(filteredBagItems.value.map((s, i) => s.index ?? i))
+    selectedBagSlots.value = selectedBagSlots.value.filter((s) => !filteredSet.has(s.slotIndex))
+  } else {
+    const map = new Map(selectedBagSlots.value.map((s) => [s.slotIndex, s]))
+    filteredBagItems.value.forEach((slot, idx) => {
+      const slotIndex = slot.index ?? idx
+      map.set(slotIndex, { slotIndex, itemId: slot.id })
+    })
+    selectedBagSlots.value = Array.from(map.values())
+  }
+}
+
+async function confirmBatchRemoveBagItems() {
+  if (!bagTarget.value || selectedBagSlots.value.length === 0) return
+  const count = selectedBagSlots.value.length
+  try {
+    await ElMessageBox.confirm(
+      `Xác nhận xóa ${count} vật phẩm đã chọn khỏi hành trang của '${bagTarget.value.name}'?`,
+      'Xác nhận xóa nhiều vật phẩm',
+      { confirmButtonText: `Xóa ${count} ô`, cancelButtonText: 'Hủy', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+
+  batchDeleting.value = true
+  try {
+    const res = await api.post(`/game-nso/players/${bagTarget.value.id}/bag/batch-delete`, {
+      items: selectedBagSlots.value
+    })
+    ElMessage.success(res?.data?.message || `Đã xóa ${count} vật phẩm!`)
+    const removedSet = new Set(selectedBagSlots.value.map((s) => s.slotIndex))
+    bagItems.value = bagItems.value.filter((s, i) => !removedSet.has(s.index ?? i))
+    selectedBagSlots.value = []
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.message || 'Không thể xóa hàng loạt vật phẩm!')
+  } finally {
+    batchDeleting.value = false
+  }
+}
+
+async function openCreateSampleModal() {
+  if (usersList.value.length === 0) {
+    await fetchUsers(false)
+  }
+  createSampleForm.userId = usersList.value[0]?.id ?? 1
+  createSampleForm.name = ''
+  createSampleForm.charClass = 3
+  createSampleForm.gender = 1
+  createSampleVisible.value = true
+}
+
+async function submitCreateSample() {
+  if (!createSampleForm.userId) {
+    ElMessage.warning('Vui lòng chọn tài khoản!')
+    return
+  }
+  if (!createSampleForm.name || !createSampleForm.name.trim()) {
+    ElMessage.warning('Vui lòng nhập tên nhân vật!')
+    return
+  }
+  createSampleSaving.value = true
+  try {
+    const res = await api.post('/game-nso/players/create-sample', createSampleForm)
+    ElMessage.success(res?.data?.message || 'Đã tạo nhân vật mẫu thành công!')
+    createSampleVisible.value = false
+    await fetchPlayers(true)
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.message || 'Không thể tạo nhân vật mẫu!')
+  } finally {
+    createSampleSaving.value = false
+  }
+}
+
+async function confirmRemoveBagItem(slot, fallbackIdx) {
+  if (!bagTarget.value) return
+  const slotIndex = slot.index ?? fallbackIdx
+  const itemName = slot.name || ('Item #' + slot.id)
+  try {
+    await ElMessageBox.confirm(
+      `Xóa [${itemName}] (x${slot.quantity ?? 1}) tại ô #${slotIndex} khỏi hành trang của '${bagTarget.value.name}'?`,
+      'Xác nhận xóa vật phẩm',
+      { confirmButtonText: 'Xóa', cancelButtonText: 'Hủy', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+
+  removingSlotIndex.value = slotIndex
+  try {
+    const res = await api.delete(`/game-nso/players/${bagTarget.value.id}/bag/${slotIndex}`, {
+      params: { itemId: slot.id }
+    })
+    ElMessage.success(res?.data?.message || 'Đã xóa vật phẩm khỏi túi!')
+    bagItems.value = bagItems.value.filter((s, i) => (s.index ?? i) !== slotIndex)
+    selectedBagSlots.value = selectedBagSlots.value.filter((s) => s.slotIndex !== slotIndex)
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.message || 'Không thể xóa vật phẩm!')
+  } finally {
+    removingSlotIndex.value = null
   }
 }
 
@@ -1614,21 +2233,184 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
 }
 
+.give-item-controls,
+.bag-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bar-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.bag-table-wrap {
+  max-height: 68vh;
+  overflow-y: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.bag-compact-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.bag-compact-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 600;
+  font-size: 11.5px;
+  padding: 7px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.bag-compact-table tbody tr {
+  cursor: pointer;
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 0.12s;
+}
+
+.bag-compact-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.bag-compact-table tbody tr.is-selected {
+  background: #eff6ff;
+}
+
+.bag-compact-table tbody td {
+  padding: 5px 8px;
+  color: #0f172a;
+  vertical-align: middle;
+}
+
+.bag-table-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  vertical-align: middle;
+}
+
+.td-name {
+  font-weight: 600;
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.td-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.td-muted {
+  color: #cbd5e1;
+}
+
+.bag-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-lock {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.badge-free {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.badge-perm {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.badge-timed {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.slot-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.slot-edit-btn {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: #e0f2fe;
+  color: #0284c7;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.15s, color 0.15s;
+}
+
+.slot-edit-btn:hover {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.sample-summary-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.sample-summary-box ul {
+  margin: 6px 0 0 16px;
+  padding: 0;
+}
+
 .bag-grid-container {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 10px;
-  max-height: 400px;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 6px;
+  max-height: 68vh;
   overflow-y: auto;
-  padding: 4px;
+  padding: 2px 4px 4px 2px;
 }
 
 .bag-empty {
@@ -1641,33 +2423,103 @@ onMounted(() => {
 .bag-slot-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 8px;
+  border-radius: 7px;
+  padding: 5px 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 4px;
-  transition: border-color 0.15s;
+  gap: 3px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
 }
 
 .bag-slot-card:hover {
   border-color: #3b82f6;
+  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.12);
+}
+
+.bag-slot-card.is-selected {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.25);
 }
 
 .slot-top-row {
   width: 100%;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: 10px;
   color: #94a3b8;
+}
+
+.slot-top-left {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.slot-checkbox {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #2563eb;
+}
+
+.bag-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bag-footer-hint {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.slot-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.slot-del-btn {
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 4px;
+  background: #fee2e2;
+  color: #dc2626;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.15s, color 0.15s;
+}
+
+.slot-del-btn:hover:not(:disabled) {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.slot-del-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .slot-icon-wrap {
   position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   display: flex;
@@ -1676,8 +2528,8 @@ onMounted(() => {
 }
 
 .slot-icon-img {
-  max-width: 34px;
-  max-height: 34px;
+  max-width: 30px;
+  max-height: 30px;
   object-fit: contain;
   image-rendering: pixelated;
 }
@@ -1694,26 +2546,41 @@ onMounted(() => {
   bottom: -4px;
   background: #0f172a;
   color: #ffffff;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 0 4px;
+  line-height: 1.4;
   border-radius: 99px;
 }
 
 .slot-name {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #0f172a;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.3;
+  line-height: 1.25;
+  min-height: 28px;
 }
 
 .slot-meta {
-  font-size: 10.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 10px;
   color: #64748b;
+}
+
+.slot-upgrade {
+  color: #2563eb;
+  font-weight: 700;
+}
+
+.slot-timed {
+  font-size: 10px;
 }
 
 .gift-item-preview {
@@ -1736,5 +2603,40 @@ onMounted(() => {
 .gift-item-id {
   font-size: 12px;
   color: #64748b;
+}
+
+.remote-control-box {
+  margin-top: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rc-header h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.rc-sub {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.rc-broadcast-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.rc-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 </style>

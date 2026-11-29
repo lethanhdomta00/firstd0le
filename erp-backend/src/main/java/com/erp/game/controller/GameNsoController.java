@@ -37,6 +37,14 @@ public class GameNsoController {
         return ResponseEntity.ok(gameNsoService.startGameServer());
     }
 
+    @PostMapping("/server-command")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<Map<String, Object>> sendServerCommand(@RequestBody Map<String, Object> body) {
+        String cmdType = String.valueOf(body.getOrDefault("cmdType", ""));
+        String message = body.get("message") != null ? String.valueOf(body.get("message")) : "";
+        return ResponseEntity.ok(gameNsoService.sendServerCommand(cmdType, message));
+    }
+
     @GetMapping("/logs")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<Map<String, Object>> getGameLogs(
@@ -132,6 +140,39 @@ public class GameNsoController {
         return ResponseEntity.ok(gameNsoService.giveItemToPlayer(id, itemId, quantity, isLock));
     }
 
+    @DeleteMapping("/players/{id}/bag/{slotIndex}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<Map<String, Object>> removeBagItem(
+            @PathVariable long id,
+            @PathVariable int slotIndex,
+            @RequestParam(required = false) Integer itemId) {
+        return ResponseEntity.ok(gameNsoService.removePlayerBagItem(id, slotIndex, itemId));
+    }
+
+    @PostMapping("/players/{id}/bag/batch-delete")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<Map<String, Object>> removeBagItemsBatch(
+            @PathVariable long id,
+            @RequestBody Map<String, Object> body) {
+        List<Map<String, Object>> items = body.get("items") instanceof List<?> list
+                ? (List<Map<String, Object>>) list
+                : List.of();
+        return ResponseEntity.ok(gameNsoService.removePlayerBagItems(id, items));
+    }
+
+    @PatchMapping("/players/{id}/bag/{slotIndex}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<Map<String, Object>> updateBagItem(
+            @PathVariable long id,
+            @PathVariable int slotIndex,
+            @RequestBody Map<String, Object> body) {
+        Integer itemId = body.get("itemId") instanceof Number n ? n.intValue() : null;
+        boolean isLock = Boolean.TRUE.equals(body.get("isLock"));
+        long expire = body.get("expire") instanceof Number n ? n.longValue() : -1L;
+        return ResponseEntity.ok(gameNsoService.updatePlayerBagItem(id, slotIndex, itemId, isLock, expire));
+    }
+
     @PostMapping("/players/{id}/buff-stats")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<Map<String, Object>> buffPlayerStats(
@@ -148,6 +189,22 @@ public class GameNsoController {
         long expDelta = ((Number) body.getOrDefault("expDelta", 0)).longValue();
         return ResponseEntity.ok(gameNsoService.buffPlayerStats(
                 id, xuDelta, yenDelta, luongDelta, pointDelta, spointDelta, charClass, potentialOverride, uydanhDelta, expDelta));
+    }
+
+    @PostMapping("/players/{id}/skip-tasks")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<Map<String, Object>> skipPlayerTasks(@PathVariable long id) {
+        return ResponseEntity.ok(gameNsoService.skipAllPlayerTasks(id));
+    }
+
+    @PostMapping("/players/create-sample")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<Map<String, Object>> createSamplePlayer(@RequestBody Map<String, Object> body) {
+        long userId = body.get("userId") instanceof Number n ? n.longValue() : 1L;
+        String name = body.get("name") != null ? String.valueOf(body.get("name")) : "";
+        int charClass = body.get("charClass") instanceof Number n ? n.intValue() : 1;
+        int gender = body.get("gender") instanceof Number n ? n.intValue() : 1;
+        return ResponseEntity.ok(gameNsoService.createSamplePlayer(userId, name, charClass, gender));
     }
 
     // --- BANG HỘI (CLAN) ---

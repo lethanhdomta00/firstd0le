@@ -80,6 +80,12 @@ const routes = [
         meta: { title: 'Nhật ký Thao tác Hệ thống' }
       },
       {
+        path: 'games',
+        name: 'GameHub',
+        component: () => import('../views/GameHub.vue'),
+        meta: { title: 'Trung tâm Giải trí & Kho Game' }
+      },
+      {
         path: 'game-nso',
         name: 'GameNso',
         component: () => import('../views/GameNso.vue'),

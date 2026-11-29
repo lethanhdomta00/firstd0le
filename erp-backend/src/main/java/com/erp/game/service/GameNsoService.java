@@ -378,7 +378,7 @@ public class GameNsoService {
                                                long expDelta) {
         JdbcTemplate jdbc = getJdbc();
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, user_id, name, class AS charClass, point, spoint, potential, data FROM players WHERE id = ?",
+                "SELECT id, user_id, name, class AS charClass, point, spoint, potential, data, online, last_login_time, last_logout_time FROM players WHERE id = ?",
                 playerId
         );
         if (rows.isEmpty()) {
@@ -386,6 +386,45 @@ public class GameNsoService {
         }
         Map<String, Object> player = rows.get(0);
         Long userId = player.get("user_id") != null ? ((Number) player.get("user_id")).longValue() : null;
+        long lastLogin = player.get("last_login_time") != null ? ((Number) player.get("last_login_time")).longValue() : 0L;
+        long lastLogout = player.get("last_logout_time") != null ? ((Number) player.get("last_logout_time")).longValue() : 0L;
+        int onlineFlag = player.get("online") != null ? ((Number) player.get("online")).intValue() : 0;
+        boolean isOnline = (onlineFlag == 1 || lastLogin > lastLogout) && isGameServerOnline();
+
+        // Nếu nhân vật đang Online trên Server Game: Đẩy lệnh vào erp_gm_commands để Server cộng thẳng vào RAM Realtime!
+        if (isOnline && (charClass == null) && (potentialOverride == null || potentialOverride.isBlank())) {
+            try {
+                jdbc.execute(
+                        "CREATE TABLE IF NOT EXISTS `erp_gm_commands` (" +
+                                "`id` BIGINT AUTO_INCREMENT PRIMARY KEY," +
+                                "`player_id` INT NOT NULL," +
+                                "`xu_delta` BIGINT NOT NULL DEFAULT 0," +
+                                "`yen_delta` BIGINT NOT NULL DEFAULT 0," +
+                                "`luong_delta` INT NOT NULL DEFAULT 0," +
+                                "`point_delta` INT NOT NULL DEFAULT 0," +
+                                "`spoint_delta` INT NOT NULL DEFAULT 0," +
+                                "`uydanh_delta` INT NOT NULL DEFAULT 0," +
+                                "`exp_delta` BIGINT NOT NULL DEFAULT 0," +
+                                "`message` VARCHAR(255) NULL," +
+                                "`status` VARCHAR(20) NOT NULL DEFAULT 'PENDING'," +
+                                "`created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
+                                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+                );
+                String msg = String.format("🎁 [ERP GM] Bạn vừa được buff: +%d Xu, +%d Yên, +%d Lượng!", xuDelta, yenDelta, luongDelta);
+                jdbc.update(
+                        "INSERT INTO erp_gm_commands (player_id, xu_delta, yen_delta, luong_delta, point_delta, spoint_delta, uydanh_delta, exp_delta, message, status) " +
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')",
+                        playerId, xuDelta, yenDelta, luongDelta, pointDelta, spointDelta, (int) uydanhDelta, expDelta, msg
+                );
+                return Map.of(
+                        "success", true,
+                        "realtime", true,
+                        "message", "Đã gửi lệnh Buff Realtime tới '" + player.get("name") + "'! Nhân vật sẽ nhận ngay trong 2 giây."
+                );
+            } catch (Exception ex) {
+                log.warn("Không thể đẩy lệnh Buff Realtime, chuyển sang cập nhật DB trực tiếp: {}", ex.getMessage());
+            }
+        }
 
         String nextDataJson = String.valueOf(player.get("data"));
         try {
@@ -572,7 +611,411 @@ public class GameNsoService {
         if (updated == 0) {
             throw new IllegalArgumentException("Không tìm thấy vật phẩm #" + itemId);
         }
-        return Map.of("success", true, "message", "Đã cập nhật thông tin vật phẩm #" + itemId);
+        return Map.of(
+                "success", true,
+                "message", "Đã cập nhật thông tin vật phẩm #" + itemId
+        );
+    }
+
+    private void ensureErpGmCommandsTable(JdbcTemplate jdbc) {
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS `erp_gm_commands` (" +
+                        "`id` BIGINT AUTO_INCREMENT PRIMARY KEY," +
+                        "`cmd_type` VARCHAR(40) NOT NULL DEFAULT 'BUFF_STATS'," +
+                        "`player_id` INT NOT NULL DEFAULT 0," +
+                        "`xu_delta` BIGINT NOT NULL DEFAULT 0," +
+                        "`yen_delta` BIGINT NOT NULL DEFAULT 0," +
+                        "`luong_delta` INT NOT NULL DEFAULT 0," +
+                        "`point_delta` INT NOT NULL DEFAULT 0," +
+                        "`spoint_delta` INT NOT NULL DEFAULT 0," +
+                        "`uydanh_delta` INT NOT NULL DEFAULT 0," +
+                        "`exp_delta` BIGINT NOT NULL DEFAULT 0," +
+                        "`message` VARCHAR(255) NULL," +
+                        "`status` VARCHAR(20) NOT NULL DEFAULT 'PENDING'," +
+                        "`created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
+                        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+        try {
+            jdbc.execute("ALTER TABLE `erp_gm_commands` ADD COLUMN `cmd_type` VARCHAR(40) NOT NULL DEFAULT 'BUFF_STATS'");
+        } catch (Exception ignored) {
+            // Cột cmd_type đã tồn tại
+        }
+    }
+
+    public Map<String, Object> skipAllPlayerTasks(long playerId) {
+        JdbcTemplate jdbc = getJdbc();
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, name, online FROM players WHERE id = ? LIMIT 1", playerId);
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy nhân vật #" + playerId);
+        }
+        String charName = String.valueOf(rows.get(0).get("name"));
+        int online = rows.get(0).get("online") != null ? ((Number) rows.get(0).get("online")).intValue() : 0;
+
+        if (online == 1 && isGameServerOnline()) {
+            jdbc.update("UPDATE players SET taskId = 42, task = NULL WHERE id = ?", playerId);
+            ensureErpGmCommandsTable(jdbc);
+            jdbc.update(
+                    "INSERT INTO erp_gm_commands (cmd_type, player_id, message, status) VALUES ('SKIP_TASKS', ?, ?, 'PENDING')",
+                    playerId, "GM đã hoàn thành toàn bộ nhiệm vụ giúp bạn!"
+            );
+            return Map.of(
+                    "success", true,
+                    "message", "Đã gửi lệnh bỏ hết nhiệm vụ cho [" + charName + "] (đang Online)! Có hiệu lực sau 1-2 giây."
+            );
+        }
+
+        jdbc.update("UPDATE players SET taskId = 42, task = NULL WHERE id = ?", playerId);
+        return Map.of(
+                "success", true,
+                "message", "Đã hoàn thành toàn bộ nhiệm vụ (taskId = 42) cho nhân vật [" + charName + "] trong Database!"
+        );
+    }
+
+    public Map<String, Object> createSamplePlayer(long userId, String rawName, int charClass, int gender) {
+        if (charClass < 1 || charClass > 6) {
+            throw new IllegalArgumentException("Phái (hệ) không hợp lệ! Vui lòng chọn từ 1 đến 6.");
+        }
+        String cleanName = rawName == null ? "" : rawName.trim();
+        if (!cleanName.matches("^[a-zA-Z0-9]{4,15}$")) {
+            throw new IllegalArgumentException("Tên nhân vật chỉ gồm chữ/số không dấu, dài từ 4 đến 15 ký tự.");
+        }
+        int cleanGender = (gender == 0) ? 0 : 1;
+
+        JdbcTemplate jdbc = getJdbc();
+        List<Map<String, Object>> userRows = jdbc.queryForList("SELECT id, username FROM users WHERE id = ? LIMIT 1", userId);
+        if (userRows.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy tài khoản #" + userId);
+        }
+        List<Map<String, Object>> dupRows = jdbc.queryForList("SELECT id FROM players WHERE name = ? LIMIT 1", cleanName);
+        if (!dupRows.isEmpty()) {
+            throw new IllegalArgumentException("Tên nhân vật '" + cleanName + "' đã tồn tại!");
+        }
+
+        int charSys = (charClass <= 2) ? 1 : (charClass <= 4 ? 2 : 3);
+        long now = System.currentTimeMillis();
+
+        try {
+            List<Map<String, Object>> equipedList = buildSample10xEquiped(charClass, cleanGender, charSys, now);
+            equipedList.addAll(buildSampleTrangBi2(charClass, cleanGender, charSys, now));
+            List<Map<String, Object>> mountList = buildSampleMount(now);
+
+            List<Map<String, Object>> skillTemplates = jdbc.queryForList(
+                    "SELECT id, max_point FROM skill_template WHERE class = ? ORDER BY id ASC", charClass);
+            List<Map<String, Object>> skills = new ArrayList<>();
+            List<Integer> activeIds = new ArrayList<>();
+            for (Map<String, Object> st : skillTemplates) {
+                int sId = ((Number) st.get("id")).intValue();
+                int maxPt = Math.max(1, ((Number) st.get("max_point")).intValue());
+                skills.add(Map.of("id", sId, "point", maxPt));
+                activeIds.add(sId);
+            }
+            int mainSkill = activeIds.isEmpty() ? -1 : activeIds.get(activeIds.size() - 1);
+            List<Integer> onCSkill = List.of(mainSkill, -1, -1, -1, -1);
+            List<Integer> onKSkill = List.of(
+                    mainSkill,
+                    activeIds.size() > 1 ? activeIds.get(1) : -1,
+                    activeIds.size() > 2 ? activeIds.get(2) : -1
+            );
+            List<Integer> onOSkill = List.of(
+                    mainSkill,
+                    activeIds.size() > 1 ? activeIds.get(1) : -1,
+                    activeIds.size() > 2 ? activeIds.get(2) : -1,
+                    activeIds.size() > 3 ? activeIds.get(3) : -1,
+                    activeIds.size() > 4 ? activeIds.get(4) : -1
+            );
+
+            Map<String, Object> dataMap = new LinkedHashMap<>();
+            dataMap.put("sevenbeasts_id", -1);
+            dataMap.put("numberUseExpanedBag", 5);
+            dataMap.put("pointAo", 0);
+            dataMap.put("limitKyNangSo", 0);
+            dataMap.put("auto", Map.of("type_pick_item", 0, "range", -1));
+            dataMap.put("pointPhu", 0);
+            dataMap.put("not_received_exp", false);
+            dataMap.put("pointVuKhi", 0);
+            dataMap.put("countLoopBoss", 2);
+            dataMap.put("pointUyDanh", 50000);
+            dataMap.put("type_sevenbeasts", -1);
+            dataMap.put("lastTimeOutClan", -1);
+            dataMap.put("countGlory", 20);
+            dataMap.put("pointNon", 0);
+            dataMap.put("countPB", 1);
+            dataMap.put("timeCountDown", 0);
+            dataMap.put("countUseItemGlory", 6);
+            dataMap.put("hieuChien", 0);
+            dataMap.put("limitBangHoa", 0);
+            dataMap.put("count_arena", 1);
+            dataMap.put("pointNgocBoi", 0);
+            dataMap.put("exp", 10342006351149L);
+            dataMap.put("pointPB", 0);
+            dataMap.put("pointTinhTu", 50000);
+            dataMap.put("reward", "[false,false,false,false,false]");
+            dataMap.put("limitPhongLoi", 0);
+            dataMap.put("level", 130);
+            dataMap.put("pointGangTay", 0);
+            dataMap.put("tayTiemNang", 0);
+            dataMap.put("tayKyNang", 0);
+            dataMap.put("war", Map.of("rewarded", false, "faction", -1, "dead", 0, "time", -1, "kill", 0, "point", 0));
+            dataMap.put("pointNhan", 0);
+            dataMap.put("maskId", -1);
+            dataMap.put("pointLien", 0);
+            dataMap.put("taskOrder", "[]");
+            dataMap.put("countEnterFujukaSanctuary", 1);
+            dataMap.put("pointGiay", 0);
+            dataMap.put("countUseItemDungeo", 1);
+            dataMap.put("countFinishDay", 20);
+            dataMap.put("levelUpTime", now);
+            dataMap.put("expDown", 0);
+            dataMap.put("countUseItemBeast", 2);
+            dataMap.put("limitTiemNangSo", 0);
+            dataMap.put("coinMax", 1500000000L);
+            dataMap.put("pointQuan", 0);
+
+            int[] weaponParts = {12, 15, 41, 14, 13, 16};
+            int weaponPart = weaponParts[charClass - 1];
+            int head = cleanGender == 1 ? 26 : 25;
+            int body = cleanGender == 1 ? 10 : 1;
+            int leg = cleanGender == 1 ? 9 : 0;
+
+            jdbc.update(
+                    "INSERT INTO players (user_id, server_id, name, gender, clan, `class`, data, point, potential, spoint, " +
+                            "skill, equiped, fashion, bijuu, map, saveCoordinate, head, head2, weapon, body, leg, " +
+                            "xu, xuInBox, yen, numberCellBag, numberCellBox, bag, box, onCSkill, onOSkill, onKSkill, " +
+                            "mount, effect, friends, enemies, taskId, task, mask_box, collection_box, activated, created_at, updated_at) " +
+                            "VALUES (?, 1, ?, ?, 0, ?, ?, 5000, '[1500,500,1500,500]', 500, " +
+                            "?, ?, '[]', '[]', '[22,1741,264]', 22, ?, -1, ?, ?, ?, " +
+                            "100000000, 0, 100000000, 60, 60, '[]', '[]', ?, ?, ?, " +
+                            "?, '[]', '[]', '[]', 42, NULL, '[]', '[]', 1, NOW(), NOW())",
+                    userId, cleanName, cleanGender, charClass,
+                    objectMapper.writeValueAsString(dataMap),
+                    objectMapper.writeValueAsString(skills),
+                    objectMapper.writeValueAsString(equipedList),
+                    head, weaponPart, body, leg,
+                    objectMapper.writeValueAsString(onCSkill),
+                    objectMapper.writeValueAsString(onOSkill),
+                    objectMapper.writeValueAsString(onKSkill),
+                    objectMapper.writeValueAsString(mountList)
+            );
+
+            String username = String.valueOf(userRows.get(0).get("username"));
+            String sysLabel = charSys == 1 ? "Hỏa" : (charSys == 2 ? "Thủy" : "Phong");
+            return Map.of(
+                    "success", true,
+                    "message", "Đã tạo nhân vật mẫu '" + cleanName + "' (Lv130, Hệ " + sysLabel + ", Full 10x +16 Tinh Luyện/Ngọc Max + Trang bị 2) cho tài khoản '" + username + "'!"
+            );
+        } catch (Exception e) {
+            throw new RuntimeException("Không thể tạo nhân vật mẫu: " + e.getMessage(), e);
+        }
+    }
+
+    private List<Map<String, Object>> buildSample10xEquiped(int charClass, int gender, int charSys, long now) {
+        int weaponId = 1093 + charClass;
+        int[] armorIds = (gender == 1)
+                ? new int[]{1100, 1102, 1104, 1106, 1108}
+                : new int[]{1101, 1103, 1105, 1107, 1109};
+        int[] jewelryIds = {1110, 1111, 1112, 1113};
+
+        List<Map<String, Object>> list = new ArrayList<>();
+        list.add(build10xEquipItem(weaponId, charClass, charSys, now));
+        for (int armorId : armorIds) {
+            list.add(build10xEquipItem(armorId, charClass, charSys, now));
+        }
+        for (int jId : jewelryIds) {
+            list.add(build10xEquipItem(jId, charClass, charSys, now));
+        }
+        return list;
+    }
+
+    private Map<String, Object> build10xEquipItem(int itemId, int charClass, int charSys, long now) {
+        List<List<Integer>> opts = new ArrayList<>();
+        if (itemId >= 1094 && itemId <= 1099) {
+            int atkOpt = (charClass == 2 || charClass == 4 || charClass == 6) ? 9 : 8;
+            int eleOpt = 21 + (charClass - 1);
+            int sysBonusOpt = (charSys == 1) ? 55 : (charSys == 2 ? 56 : 54);
+            opts.add(List.of(0, 700));
+            opts.add(List.of(1, 700));
+            opts.add(List.of(atkOpt, 170 + 160));
+            opts.add(List.of(10, (charClass == 3 ? 60 : 80) + 80));
+            opts.add(List.of(eleOpt, 2000 + 2400));
+            opts.add(List.of(19, 170 + 160));
+            opts.add(List.of(27, 18));
+            opts.add(List.of(37, 110));
+            opts.add(List.of(38, 1100));
+            opts.add(List.of(39, 160));
+            opts.add(List.of(sysBonusOpt, 60));
+        } else if (itemId >= 1100 && itemId <= 1109) {
+            int resOpt = (charSys == 1) ? 2 : (charSys == 2 ? 3 : 4);
+            int sysOpt = (charSys == 1) ? 11 : (charSys == 2 ? 12 : 13);
+            int eleDefOpt = (charSys == 1) ? 35 : (charSys == 2 ? 33 : 34);
+            int eleAtkOpt = (charSys == 1) ? 50 : (charSys == 2 ? 48 : 49);
+            opts.add(List.of(47, 60));
+            opts.add(List.of(resOpt, 80 + 80));
+            opts.add(List.of(6, 170 + 240));
+            opts.add(List.of(7, 170 + 240));
+            opts.add(List.of(sysOpt, 80 + 80));
+            opts.add(List.of(15, 80 + 80));
+            opts.add(List.of(27, 18));
+            opts.add(List.of(28, 11));
+            opts.add(List.of(29, 750));
+            opts.add(List.of(eleDefOpt, 200));
+            opts.add(List.of(eleAtkOpt, 700));
+        } else {
+            int sysOpt = (charSys == 1) ? 12 : (charSys == 2 ? 13 : 11);
+            int eleDefOpt = (charSys == 1) ? 33 : (charSys == 2 ? 34 : 35);
+            int eleAtkOpt = (charSys == 1) ? 51 : (charSys == 2 ? 52 : 53);
+            opts.add(List.of(47, 40));
+            opts.add(List.of(5, 80));
+            opts.add(List.of(6, 170 + 240));
+            opts.add(List.of(7, 170 + 240));
+            opts.add(List.of(sysOpt, 80 + 80));
+            opts.add(List.of(14, 80 + 80));
+            opts.add(List.of(30, 18));
+            opts.add(List.of(31, 11));
+            opts.add(List.of(32, 750));
+            opts.add(List.of(eleDefOpt, 200));
+            opts.add(List.of(eleAtkOpt, 1000));
+        }
+        // Tinh luyen max (Lv9) + Khai hoa max (Lv9)
+        opts.add(List.of(85, 9));
+        opts.add(List.of(87 + charSys, 1100));
+        opts.add(List.of(156, 9));
+        opts.add(List.of(157, 9));
+        opts.add(List.of(73, 2200));
+        opts.add(List.of(67, 35));
+        opts.add(List.of(69, 40));
+        opts.add(List.of(116, 115));
+
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", itemId);
+        item.put("sys", charSys);
+        item.put("upgrade", 16);
+        item.put("isLock", true);
+        item.put("expire", -1);
+        item.put("yen", 1800);
+        item.put("new", true);
+        item.put("created_at", now);
+        item.put("updated_at", now);
+        item.put("options", opts);
+        item.put("gems", buildMaxGems(now));
+        return item;
+    }
+
+    private List<Map<String, Object>> buildMaxGems(long now) {
+        int[] gemIds = {652, 653, 654, 655};
+        List<List<List<Integer>>> gemOpts = List.of(
+                List.of(List.of(106, 0), List.of(102, 500), List.of(115, 250), List.of(107, 0), List.of(126, 25), List.of(105, 500), List.of(108, 0), List.of(114, 25), List.of(118, 250), List.of(104, 0), List.of(123, 800000)),
+                List.of(List.of(106, 0), List.of(73, 2350), List.of(114, 25), List.of(107, 0), List.of(124, 30), List.of(114, 25), List.of(108, 0), List.of(115, 250), List.of(119, 250), List.of(104, 0), List.of(123, 800000)),
+                List.of(List.of(106, 0), List.of(103, 450), List.of(125, 100), List.of(107, 0), List.of(121, 25), List.of(120, 250), List.of(108, 0), List.of(116, 30), List.of(126, 25), List.of(104, 0), List.of(123, 800000)),
+                List.of(List.of(106, 0), List.of(105, 500), List.of(116, 30), List.of(107, 0), List.of(125, 100), List.of(117, 100), List.of(108, 0), List.of(117, 100), List.of(124, 30), List.of(104, 0), List.of(123, 800000))
+        );
+        List<Map<String, Object>> gems = new ArrayList<>();
+        for (int i = 0; i < gemIds.length; i++) {
+            Map<String, Object> g = new LinkedHashMap<>();
+            g.put("id", gemIds[i]);
+            g.put("sys", 0);
+            g.put("upgrade", 10);
+            g.put("isLock", true);
+            g.put("expire", -1);
+            g.put("yen", 0);
+            g.put("new", true);
+            g.put("created_at", now);
+            g.put("updated_at", now);
+            g.put("options", gemOpts.get(i));
+            gems.add(g);
+        }
+        return gems;
+    }
+
+    private List<Map<String, Object>> buildSampleTrangBi2(int charClass, int gender, int charSys, long now) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        // type 10: Pet Ung Long (851)
+        list.add(buildSimpleEquip(851, 0, 0, List.of(List.of(6, 5000), List.of(7, 5000), List.of(73, 1500), List.of(94, 15)), now));
+        // type 11: Mat na theo gioi tinh (1133 Nam / 1132 Nu)
+        int maskId = (gender == 1) ? 1133 : 1132;
+        list.add(buildSimpleEquip(maskId, 0, 16, List.of(List.of(6, 5000), List.of(7, 5000), List.of(73, 1000), List.of(114, 15)), now));
+        // type 12: Yoroi theo he (420 Hoa, 421 Thuy, 422 Phong)
+        int yoroiId = 419 + charSys;
+        list.add(buildSimpleEquip(yoroiId, charSys, 0, List.of(List.of(85, 0), List.of(82, 350), List.of(83, 350), List.of(84, 100), List.of(81, 5), List.of(80, 25), List.of(79, 5)), now));
+        // type 13: Nhan thuat gia toc cap 5 (427)
+        list.add(buildSimpleEquip(427, 0, 0, List.of(List.of(6, 3000), List.of(7, 3000), List.of(73, 800)), now));
+        // type 14: Linh An Lv90 theo he (1226 Hoa, 1230 Thuy, 1234 Phong)
+        int linhAnId = (charSys == 1) ? 1226 : (charSys == 2 ? 1230 : 1234);
+        list.add(buildSimpleEquip(linhAnId, charSys, 16, List.of(List.of(6, 6000), List.of(7, 6000), List.of(73, 1800), List.of(67, 25), List.of(69, 25)), now));
+        // type 15: Bi kip theo phai (397..402)
+        int biKipId = 396 + charClass;
+        list.add(buildSimpleEquip(biKipId, charSys, 16, List.of(List.of(6, 4000), List.of(7, 4000), List.of(73, 1200), List.of(58, 15)), now));
+        return list;
+    }
+
+    private Map<String, Object> buildSimpleEquip(int id, int sys, int upgrade, List<List<Integer>> opts, long now) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", id);
+        item.put("sys", sys);
+        item.put("upgrade", upgrade);
+        item.put("isLock", true);
+        item.put("expire", -1);
+        item.put("yen", 1000);
+        item.put("new", true);
+        item.put("created_at", now);
+        item.put("updated_at", now);
+        item.put("options", opts);
+        return item;
+    }
+
+    private List<Map<String, Object>> buildSampleMount(long now) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        Map<String, Object> mount = new LinkedHashMap<>();
+        mount.put("id", 443); // Xich Nhan Ngan Lang (Lv99)
+        mount.put("sys", 4);
+        mount.put("level", 99);
+        mount.put("isLock", true);
+        mount.put("expire", -1);
+        mount.put("yen", 5);
+        mount.put("new", true);
+        mount.put("created_at", now);
+        mount.put("updated_at", now);
+        mount.put("options", List.of(
+                List.of(65, 0), List.of(66, 1000), List.of(68, 190), List.of(10, 190),
+                List.of(67, 95), List.of(69, 190), List.of(73, 1900), List.of(58, 20),
+                List.of(94, 20), List.of(134, 100), List.of(135, 100)
+        ));
+        list.add(mount);
+        for (int gearId : new int[]{439, 440, 441, 442}) {
+            Map<String, Object> gear = new LinkedHashMap<>();
+            gear.put("id", gearId);
+            gear.put("sys", 0);
+            gear.put("level", 1);
+            gear.put("isLock", true);
+            gear.put("expire", -1);
+            gear.put("yen", 5);
+            gear.put("new", true);
+            gear.put("created_at", now);
+            gear.put("updated_at", now);
+            gear.put("options", List.of(List.of(6, 1500), List.of(7, 1500), List.of(73, 500)));
+            list.add(gear);
+        }
+        return list;
+    }
+
+    public Map<String, Object> sendServerCommand(String cmdType, String message) {
+        if (!isGameServerOnline()) {
+            throw new IllegalStateException("Game Server NSO đang tắt, không thể gửi lệnh điều khiển!");
+        }
+        String cleanType = cmdType != null ? cmdType.trim().toUpperCase() : "";
+        if (!Set.of("GLOBAL_CHAT", "SAVE_ALL", "RELOAD_DATA", "OPTIMIZE_MEM", "MAINTENANCE").contains(cleanType)) {
+            throw new IllegalArgumentException("Lệnh điều khiển không hợp lệ: " + cmdType);
+        }
+        JdbcTemplate jdbc = getJdbc();
+        ensureErpGmCommandsTable(jdbc);
+        jdbc.update(
+                "INSERT INTO erp_gm_commands (cmd_type, player_id, message, status) VALUES (?, 0, ?, 'PENDING')",
+                cleanType, message != null ? message.trim() : ""
+        );
+        return Map.of(
+                "success", true,
+                "message", "Đã gửi lệnh [" + cleanType + "] tới Game Server NSO! Sẽ thực thi trong 1-2 giây."
+        );
     }
 
     public byte[] getItemIconBytes(int iconId) {
@@ -685,6 +1128,10 @@ public class GameNsoService {
             giftItem.put("quantity", qty);
             giftItem.put("isLock", isLock);
             giftItem.put("expire", -1);
+            giftItem.put("yen", 0);
+            giftItem.put("sys", 0);
+            giftItem.put("upgrade", 0);
+            giftItem.put("options", List.of());
             String itemsJson = objectMapper.writeValueAsString(List.of(giftItem));
 
             jdbc.update(
@@ -701,6 +1148,172 @@ public class GameNsoService {
             );
         } catch (Exception e) {
             throw new RuntimeException("Không thể gửi quà cho nhân vật: " + e.getMessage(), e);
+        }
+    }
+
+    public Map<String, Object> removePlayerBagItem(long playerId, int slotIndex, Integer expectedItemId) {
+        Map<String, Object> target = new LinkedHashMap<>();
+        target.put("slotIndex", slotIndex);
+        if (expectedItemId != null) {
+            target.put("itemId", expectedItemId);
+        }
+        return removePlayerBagItems(playerId, List.of(target));
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> removePlayerBagItems(long playerId, List<Map<String, Object>> targets) {
+        if (targets == null || targets.isEmpty()) {
+            throw new IllegalArgumentException("Chưa chọn vật phẩm nào để xóa.");
+        }
+
+        JdbcTemplate jdbc = getJdbc();
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT name, online, bag FROM players WHERE id = ?", playerId);
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy nhân vật #" + playerId);
+        }
+
+        String playerName = String.valueOf(rows.get(0).get("name"));
+        boolean isOnline = rows.get(0).get("online") instanceof Number n && n.intValue() == 1;
+        Object bagObj = rows.get(0).get("bag");
+        String rawBag = bagObj != null ? String.valueOf(bagObj) : "[]";
+        if (rawBag.isBlank() || "null".equalsIgnoreCase(rawBag.trim())) {
+            rawBag = "[]";
+        }
+
+        Map<Integer, Integer> targetMap = new LinkedHashMap<>();
+        for (Map<String, Object> t : targets) {
+            if (t.get("slotIndex") instanceof Number s) {
+                int expectedId = t.get("itemId") instanceof Number idNum ? idNum.intValue() : 0;
+                targetMap.put(s.intValue(), expectedId);
+            }
+        }
+        if (targetMap.isEmpty()) {
+            throw new IllegalArgumentException("Danh sách ô vật phẩm cần xóa không hợp lệ.");
+        }
+
+        try {
+            List<Map<String, Object>> bagEntries = new ArrayList<>(objectMapper.readValue(rawBag, List.class));
+            List<Map<String, Object>> remaining = new ArrayList<>(bagEntries.size());
+            List<int[]> deletedPairs = new ArrayList<>();
+
+            for (int i = 0; i < bagEntries.size(); i++) {
+                Map<String, Object> entry = bagEntries.get(i);
+                int entrySlot = entry.get("index") instanceof Number n ? n.intValue() : i;
+                int entryItemId = entry.get("id") instanceof Number n ? n.intValue() : 0;
+                if (targetMap.containsKey(entrySlot)) {
+                    int expectedId = targetMap.get(entrySlot);
+                    if (expectedId <= 0 || entryItemId == expectedId) {
+                        deletedPairs.add(new int[]{entrySlot, entryItemId});
+                        continue;
+                    }
+                }
+                remaining.add(entry);
+            }
+
+            if (deletedPairs.isEmpty()) {
+                if (!isOnline) {
+                    throw new IllegalArgumentException("Không tìm thấy vật phẩm phù hợp trong túi đồ.");
+                }
+                targetMap.forEach((slotIdx, itemId) -> deletedPairs.add(new int[]{slotIdx, itemId}));
+            } else {
+                String updatedBag = objectMapper.writeValueAsString(remaining);
+                jdbc.update("UPDATE players SET bag = ? WHERE id = ?", updatedBag, playerId);
+            }
+
+            int deletedCount = deletedPairs.size();
+            if (isOnline) {
+                ensureErpGmCommandsTable(jdbc);
+                for (int i = 0; i < deletedCount; i++) {
+                    int[] pair = deletedPairs.get(i);
+                    String msg = (i == deletedCount - 1)
+                            ? "Admin đã xóa " + deletedCount + " vật phẩm khỏi hành trang!"
+                            : "";
+                    jdbc.update(
+                            "INSERT INTO erp_gm_commands (cmd_type, player_id, point_delta, spoint_delta, message, status) " +
+                                    "VALUES ('REMOVE_BAG_ITEM', ?, ?, ?, ?, 'PENDING')",
+                            playerId, pair[0], pair[1], msg
+                    );
+                }
+            }
+
+            return Map.of(
+                    "success", true,
+                    "deletedCount", deletedCount,
+                    "message", isOnline
+                            ? "Đã gửi lệnh xóa " + deletedCount + " vật phẩm khỏi túi của '" + playerName + "' (đồng bộ Realtime)!"
+                            : "Đã xóa " + deletedCount + " vật phẩm khỏi hành trang '" + playerName + "'!"
+            );
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RuntimeException("Không thể xóa vật phẩm trong túi đồ: " + e.getMessage(), e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> updatePlayerBagItem(long playerId, int slotIndex, Integer expectedItemId, boolean isLock, long expire) {
+        JdbcTemplate jdbc = getJdbc();
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT name, online, bag FROM players WHERE id = ?", playerId);
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy nhân vật #" + playerId);
+        }
+
+        String playerName = String.valueOf(rows.get(0).get("name"));
+        boolean isOnline = rows.get(0).get("online") instanceof Number n && n.intValue() == 1;
+        Object bagObj = rows.get(0).get("bag");
+        String rawBag = bagObj != null ? String.valueOf(bagObj) : "[]";
+        if (rawBag.isBlank() || "null".equalsIgnoreCase(rawBag.trim())) {
+            rawBag = "[]";
+        }
+
+        long normalizedExpire = expire > 0 ? expire : -1L;
+        int targetItemId = expectedItemId != null ? expectedItemId : 0;
+
+        try {
+            List<Map<String, Object>> bagEntries = new ArrayList<>(objectMapper.readValue(rawBag, List.class));
+            boolean found = false;
+
+            for (int i = 0; i < bagEntries.size(); i++) {
+                Map<String, Object> entry = bagEntries.get(i);
+                int entrySlot = entry.get("index") instanceof Number n ? n.intValue() : i;
+                int entryItemId = entry.get("id") instanceof Number n ? n.intValue() : 0;
+                if (entrySlot == slotIndex && (expectedItemId == null || expectedItemId <= 0 || entryItemId == expectedItemId)) {
+                    entry.put("isLock", isLock);
+                    entry.put("expire", normalizedExpire);
+                    entry.put("updated_at", System.currentTimeMillis());
+                    targetItemId = entryItemId;
+                    found = true;
+                    break;
+                }
+            }
+
+            if (found) {
+                String updatedBag = objectMapper.writeValueAsString(bagEntries);
+                jdbc.update("UPDATE players SET bag = ? WHERE id = ?", updatedBag, playerId);
+            } else if (!isOnline) {
+                throw new IllegalArgumentException("Không tìm thấy vật phẩm ở ô #" + slotIndex + " trong túi đồ.");
+            }
+
+            if (isOnline && isGameServerOnline()) {
+                ensureErpGmCommandsTable(jdbc);
+                jdbc.update(
+                        "INSERT INTO erp_gm_commands (cmd_type, player_id, luong_delta, point_delta, spoint_delta, exp_delta, message, status) " +
+                                "VALUES ('UPDATE_BAG_ITEM', ?, ?, ?, ?, ?, ?, 'PENDING')",
+                        playerId, isLock ? 1 : 0, slotIndex, targetItemId, normalizedExpire,
+                        "Admin đã cập nhật trạng thái/hạn sử dụng vật phẩm ở ô #" + slotIndex + "!"
+                );
+            }
+
+            return Map.of(
+                    "success", true,
+                    "message", isOnline && isGameServerOnline()
+                            ? "Đã gửi lệnh cập nhật vật phẩm ô #" + slotIndex + " cho '" + playerName + "' (đồng bộ Realtime)!"
+                            : "Đã cập nhật trạng thái & thời hạn vật phẩm ô #" + slotIndex + " trong hành trang '" + playerName + "'!"
+            );
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RuntimeException("Không thể cập nhật vật phẩm trong túi đồ: " + e.getMessage(), e);
         }
     }
 
