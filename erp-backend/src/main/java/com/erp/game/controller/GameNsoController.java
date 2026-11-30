@@ -19,6 +19,11 @@ public class GameNsoController {
 
     private final GameNsoService gameNsoService;
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleBadRequest(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+    }
+
     @GetMapping("/status")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Map<String, Object>> getStatus() {
@@ -127,6 +132,12 @@ public class GameNsoController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<List<Map<String, Object>>> getPlayerBag(@PathVariable long id) {
         return ResponseEntity.ok(gameNsoService.getPlayerBagDetailed(id));
+    }
+
+    @GetMapping("/players/{id}/equiped")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<List<Map<String, Object>>> getPlayerEquiped(@PathVariable long id) {
+        return ResponseEntity.ok(gameNsoService.getPlayerEquipedDetailed(id));
     }
 
     @PostMapping("/players/{id}/give-item")

@@ -673,8 +673,8 @@ public class GameNsoService {
     }
 
     public Map<String, Object> createSamplePlayer(long userId, String rawName, int charClass, int gender) {
-        if (charClass < 1 || charClass > 6) {
-            throw new IllegalArgumentException("Phái (hệ) không hợp lệ! Vui lòng chọn từ 1 đến 6.");
+        if (charClass < 1 || charClass > 8) {
+            throw new IllegalArgumentException("Phái (hệ) không hợp lệ! Vui lòng chọn từ 1 đến 8.");
         }
         String cleanName = rawName == null ? "" : rawName.trim();
         if (!cleanName.matches("^[a-zA-Z0-9]{4,15}$")) {
@@ -692,7 +692,7 @@ public class GameNsoService {
             throw new IllegalArgumentException("Tên nhân vật '" + cleanName + "' đã tồn tại!");
         }
 
-        int charSys = (charClass <= 2) ? 1 : (charClass <= 4 ? 2 : 3);
+        int charSys = (charClass <= 2) ? 1 : (charClass <= 4 ? 2 : (charClass <= 6 ? 3 : 4));
         long now = System.currentTimeMillis();
 
         try {
@@ -701,28 +701,31 @@ public class GameNsoService {
             List<Map<String, Object>> mountList = buildSampleMount(now);
 
             List<Map<String, Object>> skillTemplates = jdbc.queryForList(
-                    "SELECT id, max_point FROM skill_template WHERE class = ? ORDER BY id ASC", charClass);
+                    "SELECT id, type, max_point FROM skill_template WHERE class = ? ORDER BY id ASC", charClass);
             List<Map<String, Object>> skills = new ArrayList<>();
             List<Integer> activeIds = new ArrayList<>();
             for (Map<String, Object> st : skillTemplates) {
                 int sId = ((Number) st.get("id")).intValue();
+                int sType = ((Number) st.get("type")).intValue();
                 int maxPt = Math.max(1, ((Number) st.get("max_point")).intValue());
                 skills.add(Map.of("id", sId, "point", maxPt));
-                activeIds.add(sId);
+                if (sType == 1 || sType == 2 || sType == 4) {
+                    activeIds.add(sId);
+                }
             }
             int mainSkill = activeIds.isEmpty() ? -1 : activeIds.get(activeIds.size() - 1);
             List<Integer> onCSkill = List.of(mainSkill, -1, -1, -1, -1);
             List<Integer> onKSkill = List.of(
                     mainSkill,
-                    activeIds.size() > 1 ? activeIds.get(1) : -1,
-                    activeIds.size() > 2 ? activeIds.get(2) : -1
+                    activeIds.size() > 1 ? activeIds.get(0) : -1,
+                    activeIds.size() > 2 ? activeIds.get(1) : -1
             );
             List<Integer> onOSkill = List.of(
                     mainSkill,
-                    activeIds.size() > 1 ? activeIds.get(1) : -1,
-                    activeIds.size() > 2 ? activeIds.get(2) : -1,
-                    activeIds.size() > 3 ? activeIds.get(3) : -1,
-                    activeIds.size() > 4 ? activeIds.get(4) : -1
+                    activeIds.size() > 1 ? activeIds.get(0) : -1,
+                    activeIds.size() > 2 ? activeIds.get(1) : -1,
+                    activeIds.size() > 3 ? activeIds.get(2) : -1,
+                    activeIds.size() > 4 ? activeIds.get(3) : -1
             );
 
             Map<String, Object> dataMap = new LinkedHashMap<>();
@@ -772,26 +775,31 @@ public class GameNsoService {
             dataMap.put("coinMax", 1500000000L);
             dataMap.put("pointQuan", 0);
 
-            int[] weaponParts = {12, 15, 41, 14, 13, 16};
+            int[] weaponParts = {12, 15, 41, 14, 13, 16, 41, 16};
             int weaponPart = weaponParts[charClass - 1];
             int head = cleanGender == 1 ? 26 : 25;
             int body = cleanGender == 1 ? 10 : 1;
             int leg = cleanGender == 1 ? 9 : 0;
 
+            List<Map<String, Object>> starterBag = buildSampleBag(now);
+
             jdbc.update(
                     "INSERT INTO players (user_id, server_id, name, gender, clan, `class`, data, point, potential, spoint, " +
                             "skill, equiped, fashion, bijuu, map, saveCoordinate, head, head2, weapon, body, leg, " +
                             "xu, xuInBox, yen, numberCellBag, numberCellBox, bag, box, onCSkill, onOSkill, onKSkill, " +
-                            "mount, effect, friends, enemies, taskId, task, mask_box, collection_box, activated, created_at, updated_at) " +
+                            "mount, effect, friends, enemies, taskId, task, rewardPB, spending_point, last_login_time, last_logout_time, online, " +
+                            "mask_box, collection_box, activated, tongnap, napdau, fancung, loantin, rewardMOC, quatop, rewardtop, created_at, updated_at) " +
                             "VALUES (?, 1, ?, ?, 0, ?, ?, 5000, '[1500,500,1500,500]', 500, " +
                             "?, ?, '[]', '[]', '[22,1741,264]', 22, ?, -1, ?, ?, ?, " +
-                            "100000000, 0, 100000000, 60, 60, '[]', '[]', ?, ?, ?, " +
-                            "?, '[]', '[]', '[]', 42, NULL, '[]', '[]', 1, NOW(), NOW())",
+                            "100000000, 0, 100000000, 60, 60, ?, '[]', ?, ?, ?, " +
+                            "?, '[]', '[]', '[]', 42, NULL, 0, 0, 0, 0, 0, " +
+                            "'[]', '[]', 1, 0, 0, 0, 0, 0, 0, 0, NOW(), NOW())",
                     userId, cleanName, cleanGender, charClass,
                     objectMapper.writeValueAsString(dataMap),
                     objectMapper.writeValueAsString(skills),
                     objectMapper.writeValueAsString(equipedList),
                     head, weaponPart, body, leg,
+                    objectMapper.writeValueAsString(starterBag),
                     objectMapper.writeValueAsString(onCSkill),
                     objectMapper.writeValueAsString(onOSkill),
                     objectMapper.writeValueAsString(onKSkill),
@@ -799,7 +807,12 @@ public class GameNsoService {
             );
 
             String username = String.valueOf(userRows.get(0).get("username"));
-            String sysLabel = charSys == 1 ? "Hỏa" : (charSys == 2 ? "Thủy" : "Phong");
+            String sysLabel = switch (charSys) {
+                case 1 -> "Hỏa";
+                case 2 -> "Thủy";
+                case 3 -> "Phong";
+                default -> "Ám Khí";
+            };
             return Map.of(
                     "success", true,
                     "message", "Đã tạo nhân vật mẫu '" + cleanName + "' (Lv130, Hệ " + sysLabel + ", Full 10x +16 Tinh Luyện/Ngọc Max + Trang bị 2) cho tài khoản '" + username + "'!"
@@ -810,7 +823,7 @@ public class GameNsoService {
     }
 
     private List<Map<String, Object>> buildSample10xEquiped(int charClass, int gender, int charSys, long now) {
-        int weaponId = 1093 + charClass;
+        int weaponId = (charClass == 7) ? 1263 : (charClass == 8 ? 1273 : (1093 + charClass));
         int[] armorIds = (gender == 1)
                 ? new int[]{1100, 1102, 1104, 1106, 1108}
                 : new int[]{1101, 1103, 1105, 1107, 1109};
@@ -825,6 +838,33 @@ public class GameNsoService {
             list.add(build10xEquipItem(jId, charClass, charSys, now));
         }
         return list;
+    }
+
+    private List<Map<String, Object>> buildSampleBag(long now) {
+        int[][] starterItems = {
+                {37, 1, 1},      // Vô hạn khả di lệnh (khóa)
+                {1253, 5, 0},    // 5x Hộp Đồ 10X Vĩnh Viễn
+                {383, 10, 1},    // 10x Bát bảo
+                {275, 1000, 0},  // Minh Mẫn Đan
+                {276, 1000, 0},  // Long Lực Đan
+                {277, 1000, 0},  // Kháng Thể Đan
+                {278, 1000, 0}   // Sinh Mệnh Đan
+        };
+        List<Map<String, Object>> bag = new ArrayList<>();
+        for (int i = 0; i < starterItems.length; i++) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", starterItems[i][0]);
+            entry.put("quantity", starterItems[i][1]);
+            entry.put("isLock", starterItems[i][2] == 1);
+            entry.put("expire", -1);
+            entry.put("yen", 0);
+            entry.put("index", i);
+            entry.put("new", true);
+            entry.put("created_at", now);
+            entry.put("updated_at", now);
+            bag.add(entry);
+        }
+        return bag;
     }
 
     private Map<String, Object> build10xEquipItem(int itemId, int charClass, int charSys, long now) {
@@ -877,8 +917,9 @@ public class GameNsoService {
             opts.add(List.of(eleAtkOpt, 1000));
         }
         // Tinh luyen max (Lv9) + Khai hoa max (Lv9)
+        int tlOpt = (charSys >= 1 && charSys <= 3) ? (87 + charSys) : 90;
         opts.add(List.of(85, 9));
-        opts.add(List.of(87 + charSys, 1100));
+        opts.add(List.of(tlOpt, 1100));
         opts.add(List.of(156, 9));
         opts.add(List.of(157, 9));
         opts.add(List.of(73, 2200));
@@ -934,18 +975,50 @@ public class GameNsoService {
         // type 11: Mat na theo gioi tinh (1133 Nam / 1132 Nu)
         int maskId = (gender == 1) ? 1133 : 1132;
         list.add(buildSimpleEquip(maskId, 0, 16, List.of(List.of(6, 5000), List.of(7, 5000), List.of(73, 1000), List.of(114, 15)), now));
-        // type 12: Yoroi theo he (420 Hoa, 421 Thuy, 422 Phong)
-        int yoroiId = 419 + charSys;
+        // type 12: Yoroi theo he (420 Hoa, 421 Thuy, 422 Phong, 1278 Am Khi)
+        int yoroiId = (charSys == 4) ? 1278 : (419 + charSys);
         list.add(buildSimpleEquip(yoroiId, charSys, 0, List.of(List.of(85, 0), List.of(82, 350), List.of(83, 350), List.of(84, 100), List.of(81, 5), List.of(80, 25), List.of(79, 5)), now));
         // type 13: Nhan thuat gia toc cap 5 (427)
         list.add(buildSimpleEquip(427, 0, 0, List.of(List.of(6, 3000), List.of(7, 3000), List.of(73, 800)), now));
-        // type 14: Linh An Lv90 theo he (1226 Hoa, 1230 Thuy, 1234 Phong)
-        int linhAnId = (charSys == 1) ? 1226 : (charSys == 2 ? 1230 : 1234);
+        // type 14: Linh An Lv90 theo he (1226 Hoa, 1230 Thuy, 1234 Phong, 1279 Am Khi)
+        int linhAnId = switch (charSys) {
+            case 1 -> 1226;
+            case 2 -> 1230;
+            case 3 -> 1234;
+            default -> 1279;
+        };
         list.add(buildSimpleEquip(linhAnId, charSys, 16, List.of(List.of(6, 6000), List.of(7, 6000), List.of(73, 1800), List.of(67, 25), List.of(69, 25)), now));
-        // type 15: Bi kip theo phai (397..402)
-        int biKipId = 396 + charClass;
+        // type 15: Bi kip theo phai (397..402, 1274 Katar, 1275 Fukiya)
+        int biKipId = (charClass == 7) ? 1274 : (charClass == 8 ? 1275 : (396 + charClass));
         list.add(buildSimpleEquip(biKipId, charSys, 16, List.of(List.of(6, 4000), List.of(7, 4000), List.of(73, 1200), List.of(58, 15)), now));
         return list;
+    }
+
+    private List<Map<String, Object>> buildSampleBag(long now) {
+        int[][] starterItems = {
+                {37, 1, 1},      // Vô hạn khả di lệnh (khóa)
+                {1253, 5, 0},    // 5x Hộp Đồ 10X Vĩnh Viễn
+                {383, 10, 1},    // 10x Bát bảo
+                {275, 1000, 0},  // Minh Mẫn Đan
+                {276, 1000, 0},  // Long Lực Đan
+                {277, 1000, 0},  // Kháng Thể Đan
+                {278, 1000, 0}   // Sinh Mệnh Đan
+        };
+        List<Map<String, Object>> bag = new ArrayList<>();
+        for (int i = 0; i < starterItems.length; i++) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", starterItems[i][0]);
+            entry.put("quantity", starterItems[i][1]);
+            entry.put("isLock", starterItems[i][2] == 1);
+            entry.put("expire", -1);
+            entry.put("yen", 0);
+            entry.put("index", i);
+            entry.put("new", true);
+            entry.put("created_at", now);
+            entry.put("updated_at", now);
+            bag.add(entry);
+        }
+        return bag;
     }
 
     private Map<String, Object> buildSimpleEquip(int id, int sys, int upgrade, List<List<Integer>> opts, long now) {
@@ -998,6 +1071,33 @@ public class GameNsoService {
         return list;
     }
 
+    private List<Map<String, Object>> buildSampleBag(long now) {
+        int[][] starterItems = {
+                {37, 1, 1},      // Vô hạn khả di lệnh (khóa)
+                {1253, 5, 0},    // 5x Hộp Đồ 10X Vĩnh Viễn
+                {383, 10, 1},    // 10x Bát bảo
+                {275, 1000, 0},  // Minh Mẫn Đan
+                {276, 1000, 0},  // Long Lực Đan
+                {277, 1000, 0},  // Kháng Thể Đan
+                {278, 1000, 0}   // Sinh Mệnh Đan
+        };
+        List<Map<String, Object>> bag = new ArrayList<>();
+        for (int i = 0; i < starterItems.length; i++) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", starterItems[i][0]);
+            entry.put("quantity", starterItems[i][1]);
+            entry.put("isLock", starterItems[i][2] == 1);
+            entry.put("expire", -1);
+            entry.put("yen", 0);
+            entry.put("index", i);
+            entry.put("new", true);
+            entry.put("created_at", now);
+            entry.put("updated_at", now);
+            bag.add(entry);
+        }
+        return bag;
+    }
+
     public Map<String, Object> sendServerCommand(String cmdType, String message) {
         if (!isGameServerOnline()) {
             throw new IllegalStateException("Game Server NSO đang tắt, không thể gửi lệnh điều khiển!");
@@ -1039,14 +1139,25 @@ public class GameNsoService {
         return null;
     }
 
-    @SuppressWarnings("unchecked")
     public List<Map<String, Object>> getPlayerBagDetailed(long playerId) {
+        return getPlayerItemListDetailed(playerId, "bag");
+    }
+
+    public List<Map<String, Object>> getPlayerEquipedDetailed(long playerId) {
+        return getPlayerItemListDetailed(playerId, "equiped");
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> getPlayerItemListDetailed(long playerId, String column) {
         JdbcTemplate jdbc = getJdbc();
-        List<Map<String, Object>> rows = jdbc.queryForList("SELECT bag FROM players WHERE id = ?", playerId);
-        if (rows.isEmpty() || rows.get(0).get("bag") == null) {
+        String sql = "equiped".equals(column)
+                ? "SELECT equiped AS items_json FROM players WHERE id = ?"
+                : "SELECT bag AS items_json FROM players WHERE id = ?";
+        List<Map<String, Object>> rows = jdbc.queryForList(sql, playerId);
+        if (rows.isEmpty() || rows.get(0).get("items_json") == null) {
             return List.of();
         }
-        String rawBag = String.valueOf(rows.get(0).get("bag"));
+        String rawBag = String.valueOf(rows.get(0).get("items_json"));
         if (rawBag.isBlank() || "null".equalsIgnoreCase(rawBag.trim())) {
             return List.of();
         }

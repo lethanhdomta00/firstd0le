@@ -414,6 +414,8 @@
                         <el-option :value="4" label="4 - Cung" />
                         <el-option :value="5" label="5 - Đao" />
                         <el-option :value="6" label="6 - Quạt" />
+                        <el-option :value="7" label="7 - Katar (Ám)" />
+                        <el-option :value="8" label="8 - Fukiya (Ám)" />
                       </el-select>
                     </el-form-item>
                   </el-col>
@@ -726,6 +728,10 @@
           </el-button>
         </div>
         <div class="bag-filter-controls">
+          <el-button-group size="small">
+            <el-button :type="bagSourceTab === 'bag' ? 'primary' : ''" @click="switchBagSourceTab('bag')">Túi đồ</el-button>
+            <el-button :type="bagSourceTab === 'equiped' ? 'primary' : ''" @click="switchBagSourceTab('equiped')">Đang mặc</el-button>
+          </el-button-group>
           <el-input v-model="bagSearch" size="small" clearable placeholder="Tìm tên hoặc ID..." style="width: 155px" />
           <el-button-group size="small">
             <el-button :type="bagViewMode === 'table' ? 'primary' : ''" @click="bagViewMode = 'table'">Bảng gọn</el-button>
@@ -989,6 +995,8 @@
                 <el-option :value="4" label="4 - Cung (Hệ Thủy)" />
                 <el-option :value="5" label="5 - Đao (Hệ Phong)" />
                 <el-option :value="6" label="6 - Quạt (Hệ Phong)" />
+                <el-option :value="7" label="7 - Katar (Hệ Ám)" />
+                <el-option :value="8" label="8 - Fukiya (Hệ Ám)" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -1121,7 +1129,9 @@ function formatClassLabel(cls) {
     3: 'Kunai',
     4: 'Cung',
     5: 'Đao',
-    6: 'Quạt'
+    6: 'Quạt',
+    7: 'Katar',
+    8: 'Fukiya'
   }
   return map[cls] ?? ('Phái ' + cls)
 }
@@ -1191,6 +1201,7 @@ const bagLoading = ref(false)
 const bagTarget = ref(null)
 const bagItems = ref([])
 const bagSearch = ref('')
+const bagSourceTab = ref('bag')
 const bagViewMode = ref('table')
 const bagPage = ref(1)
 const bagPageSize = ref(12)
@@ -1513,22 +1524,31 @@ async function handleSkipTasks(row) {
   }
 }
 
-async function openBagModal(row) {
+async function openBagModal(row, source = bagSourceTab.value) {
   if (!row) return
   bagTarget.value = row
+  bagSourceTab.value = source
   bagItems.value = []
   selectedBagSlots.value = []
   bagPage.value = 1
   bagVisible.value = true
   bagLoading.value = true
   try {
-    const res = await api.get(`/game-nso/players/${row.id}/bag`)
+    const endpoint = source === 'equiped'
+      ? `/game-nso/players/${row.id}/equiped`
+      : `/game-nso/players/${row.id}/bag`
+    const res = await api.get(endpoint)
     bagItems.value = Array.isArray(res?.data) ? res.data : []
   } catch (err) {
-    ElMessage.error('Không thể tải chi tiết túi đồ!')
+    ElMessage.error('Không thể tải chi tiết vật phẩm!')
   } finally {
     bagLoading.value = false
   }
+}
+
+function switchBagSourceTab(source) {
+  if (bagSourceTab.value === source) return
+  openBagModal(bagTarget.value, source)
 }
 
 function formatBagExpire(expireMs) {
