@@ -994,33 +994,6 @@ public class GameNsoService {
         return list;
     }
 
-    private List<Map<String, Object>> buildSampleBag(long now) {
-        int[][] starterItems = {
-                {37, 1, 1},      // Vô hạn khả di lệnh (khóa)
-                {1253, 5, 0},    // 5x Hộp Đồ 10X Vĩnh Viễn
-                {383, 10, 1},    // 10x Bát bảo
-                {275, 1000, 0},  // Minh Mẫn Đan
-                {276, 1000, 0},  // Long Lực Đan
-                {277, 1000, 0},  // Kháng Thể Đan
-                {278, 1000, 0}   // Sinh Mệnh Đan
-        };
-        List<Map<String, Object>> bag = new ArrayList<>();
-        for (int i = 0; i < starterItems.length; i++) {
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("id", starterItems[i][0]);
-            entry.put("quantity", starterItems[i][1]);
-            entry.put("isLock", starterItems[i][2] == 1);
-            entry.put("expire", -1);
-            entry.put("yen", 0);
-            entry.put("index", i);
-            entry.put("new", true);
-            entry.put("created_at", now);
-            entry.put("updated_at", now);
-            bag.add(entry);
-        }
-        return bag;
-    }
-
     private Map<String, Object> buildSimpleEquip(int id, int sys, int upgrade, List<List<Integer>> opts, long now) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", id);
@@ -1069,33 +1042,6 @@ public class GameNsoService {
             list.add(gear);
         }
         return list;
-    }
-
-    private List<Map<String, Object>> buildSampleBag(long now) {
-        int[][] starterItems = {
-                {37, 1, 1},      // Vô hạn khả di lệnh (khóa)
-                {1253, 5, 0},    // 5x Hộp Đồ 10X Vĩnh Viễn
-                {383, 10, 1},    // 10x Bát bảo
-                {275, 1000, 0},  // Minh Mẫn Đan
-                {276, 1000, 0},  // Long Lực Đan
-                {277, 1000, 0},  // Kháng Thể Đan
-                {278, 1000, 0}   // Sinh Mệnh Đan
-        };
-        List<Map<String, Object>> bag = new ArrayList<>();
-        for (int i = 0; i < starterItems.length; i++) {
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("id", starterItems[i][0]);
-            entry.put("quantity", starterItems[i][1]);
-            entry.put("isLock", starterItems[i][2] == 1);
-            entry.put("expire", -1);
-            entry.put("yen", 0);
-            entry.put("index", i);
-            entry.put("new", true);
-            entry.put("created_at", now);
-            entry.put("updated_at", now);
-            bag.add(entry);
-        }
-        return bag;
     }
 
     public Map<String, Object> sendServerCommand(String cmdType, String message) {

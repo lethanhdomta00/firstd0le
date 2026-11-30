@@ -43,6 +43,13 @@
             >
               {{ nsoStatus.serverOnline ? '● ONLINE' : '● OFFLINE' }}
             </span>
+            <span
+              v-else-if="game.id === 'hso'"
+              class="status-pill"
+              :class="hsoStatus.serverOnline ? 'online' : 'offline'"
+            >
+              {{ hsoStatus.serverOnline ? '● ONLINE' : '● OFFLINE' }}
+            </span>
             <span v-else-if="game.comingSoon" class="status-pill soon">Sắp ra mắt</span>
           </div>
         </div>
@@ -57,6 +64,13 @@
             <span>🟢 {{ nsoStatus.onlineUsers ?? 0 }} đang chơi</span>
             <span>•</span>
             <span>🎒 {{ nsoStatus.totalItems ?? 0 }} vật phẩm</span>
+          </div>
+          <div v-else-if="game.id === 'hso'" class="game-live-stats">
+            <span>👤 {{ hsoStatus.totalUsers ?? 0 }} tài khoản</span>
+            <span>•</span>
+            <span>⚔️ {{ hsoStatus.totalPlayers ?? 0 }} nhân vật</span>
+            <span>•</span>
+            <span>🎒 {{ hsoStatus.totalItems ?? 0 }} vật phẩm</span>
           </div>
           <div v-else class="game-live-stats muted">
             <span>{{ game.metaNote }}</span>
@@ -91,6 +105,35 @@
               @click="$router.push('/game-nso?tab=gm-tools')"
             >
               ⚡ Buff / Bang
+            </el-button>
+          </template>
+
+          <template v-else-if="game.id === 'hso'">
+            <el-button
+              type="primary"
+              size="small"
+              class="flex-btn"
+              @click="$router.push('/game-hso')"
+            >
+              ⚔️ Vào Hub HSO
+            </el-button>
+            <el-button
+              v-if="canManage"
+              size="small"
+              plain
+              class="flex-btn"
+              @click="$router.push('/game-hso?tab=users')"
+            >
+              ⚙️ Quản trị &amp; GM
+            </el-button>
+            <el-button
+              v-if="canManage"
+              size="small"
+              type="warning"
+              plain
+              @click="$router.push('/game-hso?tab=players')"
+            >
+              ⚡ Buff / Code
             </el-button>
           </template>
 
@@ -132,6 +175,13 @@ const nsoStatus = reactive({
   totalItems: 0
 })
 
+const hsoStatus = reactive({
+  serverOnline: false,
+  totalUsers: 0,
+  totalPlayers: 0,
+  totalItems: 0
+})
+
 // Danh mục Game mở rộng linh hoạt: sau này thêm game mới chỉ cần thêm 1 object vào đây!
 const gamesCatalog = [
   {
@@ -142,6 +192,16 @@ const gamesCatalog = [
     emoji: '🥷',
     bannerGradient: 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0ea5e9 100%)',
     description: 'Phiên bản Private Server riêng cho nội bộ: Hỗ trợ mở Client nhanh, quản trị tài khoản, túi đồ, buff chỉ số & bang hội Realtime.',
+    comingSoon: false
+  },
+  {
+    id: 'hso',
+    name: 'Hiệp Sĩ Online (HSO)',
+    category: 'RPG',
+    categoryLabel: 'MMORPG Java',
+    emoji: '⚔️',
+    bannerGradient: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 55%, #ec4899 100%)',
+    description: 'Máy chủ Hiệp Sĩ Online (Port 19129): Quản lý tài khoản, buff Vàng/Kim Cương/Level nhân vật, bang hội & phát hành Giftcode.',
     comingSoon: false
   },
   {
@@ -199,8 +259,18 @@ async function launchNso() {
   }
 }
 
+async function fetchHsoStatus() {
+  try {
+    const res = await api.get('/game-hso/status')
+    if (res?.data) Object.assign(hsoStatus, res.data)
+  } catch {
+    // Bỏ qua nếu server chưa kết nối
+  }
+}
+
 onMounted(() => {
   fetchNsoStatus()
+  fetchHsoStatus()
 })
 </script>
 

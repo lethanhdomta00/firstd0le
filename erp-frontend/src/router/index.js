@@ -92,6 +92,12 @@ const routes = [
         meta: { title: 'Giải trí & Quản trị Game NSO' }
       },
       {
+        path: 'game-hso',
+        name: 'GameHso',
+        component: () => import('../views/GameHso.vue'),
+        meta: { title: 'Giải trí & Quản trị Game HSO' }
+      },
+      {
         path: 'game-nso-play',
         redirect: '/game-nso'
       },
