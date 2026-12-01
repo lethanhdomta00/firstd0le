@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 import java.io.File;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.PreparedStatement;
@@ -40,6 +42,15 @@ public class GameHsoService {
 
     @Value("${hso.game.server-dir:share ong đất}")
     private String serverDirConfig;
+
+    @Value("${hso.game.java-bin:C:\\Program Files\\Java\\jdk-19\\bin\\java.exe}")
+    private String javaBinPath;
+
+    @Value("${hso.game.emulator-dir:NSO_SETUP_SERVER_FREE/NSO_SETUP_SERVER_FREE}")
+    private String emulatorDirConfig;
+
+    @Value("${hso.game.client-jar:HSO.jar}")
+    private String clientJarName;
 
     private volatile HikariDataSource hsoDataSource;
     private volatile JdbcTemplate hsoJdbcTemplate;
@@ -123,14 +134,70 @@ public class GameHsoService {
         return res;
     }
 
-    private Path resolveServerDir() {
-        Path p = Paths.get(serverDirConfig);
+    private Path resolveConfiguredPath(String configured) {
+        Path p = Paths.get(configured);
         if (p.isAbsolute() && p.toFile().exists()) return p;
-        Path inCwd = Paths.get(System.getProperty("user.dir")).resolve(serverDirConfig);
+        Path inCwd = Paths.get(System.getProperty("user.dir")).resolve(configured);
         if (inCwd.toFile().exists()) return inCwd;
-        Path inParent = Paths.get(System.getProperty("user.dir")).getParent().resolve(serverDirConfig);
+        Path inParent = Paths.get(System.getProperty("user.dir")).getParent().resolve(configured);
         if (inParent.toFile().exists()) return inParent;
         return inCwd;
+    }
+
+    public Map<String, Object> launchClientApp() {
+        Path emulatorDir = resolveConfiguredPath(emulatorDirConfig);
+        File emulatorJar = emulatorDir.resolve("AngelChipEmulator.jar").toFile();
+        if (!emulatorJar.exists()) {
+            throw new IllegalStateException("Không tìm thấy AngelChipEmulator.jar tại " + emulatorDir);
+        }
+
+        Path serverDir = resolveConfiguredPath(serverDirConfig);
+        File clientJar = findHsoClientJar(serverDir);
+
+        try {
+            String javaBin = new File(javaBinPath).exists() ? javaBinPath : "java";
+            List<String> cmd = new ArrayList<>();
+            cmd.add(javaBin);
+            cmd.add("--add-opens");
+            cmd.add("java.base/java.lang=ALL-UNNAMED");
+            cmd.add("--add-opens");
+            cmd.add("java.desktop/java.awt=ALL-UNNAMED");
+            cmd.add("--add-opens");
+            cmd.add("java.desktop/javax.swing=ALL-UNNAMED");
+            cmd.add("-jar");
+            cmd.add("AngelChipEmulator.jar");
+            cmd.add("--resizableDevice");
+            cmd.add("540");
+            cmd.add("360");
+            if (clientJar != null) {
+                cmd.add(clientJar.getAbsolutePath());
+            }
+
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.directory(emulatorDir.toFile());
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(emulatorDir.resolve("emulator_hso_runtime.log").toFile());
+            pb.start();
+
+            String msg = clientJar != null
+                    ? "Đã mở giả lập AngelChipEmulator kèm " + clientJar.getName() + "!"
+                    : "Đã mở giả lập AngelChipEmulator! (Chưa có file " + clientJarName + " trong '" + serverDirConfig + "' — hãy mở file .jar HSO trực tiếp trên giả lập)";
+            return Map.of(
+                    "launched", true,
+                    "hasClientJar", clientJar != null,
+                    "message", msg
+            );
+        } catch (Exception e) {
+            throw new IllegalStateException("Không thể mở giả lập Game HSO: " + e.getMessage(), e);
+        }
+    }
+
+    private File findHsoClientJar(Path serverDir) {
+        for (String candidate : List.of(clientJarName, "HSO_Local.jar", "HSO.jar", "hso.jar", "client.jar")) {
+            File f = serverDir.resolve(candidate).toFile();
+            if (f.exists() && f.isFile()) return f;
+        }
+        return null;
     }
 
     public Map<String, Object> startGameServer() {
@@ -138,7 +205,7 @@ public class GameHsoService {
             return Map.of("started", true, "alreadyRunning", true,
                     "message", "Server HSO đang chạy sẵn tại cổng " + gamePort + "!");
         }
-        Path serverDir = resolveServerDir();
+        Path serverDir = resolveConfiguredPath(serverDirConfig);
         File jarFile = serverDir.resolve("target").resolve("HSO_Re_2-1.0-jar-with-dependencies.jar").toFile();
         if (!jarFile.exists()) {
             throw new IllegalStateException("Không tìm thấy file JAR HSO tại: " + jarFile.getAbsolutePath());
@@ -367,6 +434,72 @@ public class GameHsoService {
                 "giftname", code,
                 "message", "Đã phát hành Giftcode '" + code + "' thành công!"
         );
+    }
+
+    // --- VẬT PHẨM & LOGS ---
+
+    public Map<String, Object> listItems(String category, String keyword, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        int offset = safePage * safeSize;
+        JdbcTemplate jdbc = getJdbc();
+
+        String cat = category != null ? category.trim().toLowerCase() : "item3";
+        String kw = keyword != null ? keyword.trim() : "";
+        boolean hasKw = !kw.isEmpty();
+        String where = hasKw ? " WHERE name LIKE ? OR CAST(id AS CHAR) = ? " : "";
+        Object[] countArgs = hasKw ? new Object[]{"%" + kw + "%", kw} : new Object[]{};
+        Object[] queryArgs = hasKw ? new Object[]{"%" + kw + "%", kw, safeSize, offset} : new Object[]{safeSize, offset};
+
+        String table;
+        String selectCols;
+        switch (cat) {
+            case "item4" -> {
+                table = "item4";
+                selectCols = "id, name, icon AS iconid, price, content AS description, typepotion AS subType";
+            }
+            case "item7" -> {
+                table = "item7";
+                selectCols = "id, name, imgid AS iconid, price, content AS description, type AS subType";
+            }
+            default -> {
+                table = "item3";
+                selectCols = "id, name, iconid, level, clazz, type AS subType, color";
+            }
+        }
+
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + where, Long.class, countArgs);
+        String sql = "SELECT " + selectCols + " FROM " + table + where + " ORDER BY id ASC LIMIT ? OFFSET ?";
+        List<Map<String, Object>> content = jdbc.queryForList(sql, queryArgs);
+        Map<String, Object> res = buildPageResponse(content, total, safePage, safeSize);
+        res.put("category", table);
+        return res;
+    }
+
+    public Map<String, Object> readGameLogs(int lines) {
+        int safeLines = Math.min(Math.max(10, lines), 500);
+        Path logDir = resolveConfiguredPath(serverDirConfig).resolve("log");
+        File dirFile = logDir.toFile();
+        if (!dirFile.exists() || !dirFile.isDirectory()) {
+            return Map.of("fileName", "", "lines", List.of(), "message", "Chưa có thư mục log HSO.");
+        }
+        File[] files = dirFile.listFiles(File::isFile);
+        if (files == null || files.length == 0) {
+            return Map.of("fileName", "", "lines", List.of(), "message", "Thư mục log HSO đang trống.");
+        }
+        Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
+        File latest = files[0];
+        try {
+            List<String> all = Files.readAllLines(latest.toPath(), StandardCharsets.UTF_8);
+            int from = Math.max(0, all.size() - safeLines);
+            return Map.of(
+                    "fileName", latest.getName(),
+                    "totalLines", all.size(),
+                    "lines", all.subList(from, all.size())
+            );
+        } catch (Exception e) {
+            return Map.of("fileName", latest.getName(), "lines", List.of(), "message", "Lỗi đọc log: " + e.getMessage());
+        }
     }
 
     private Map<String, Object> buildPageResponse(List<Map<String, Object>> content, Long total, int page, int size) {

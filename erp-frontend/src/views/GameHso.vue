@@ -32,6 +32,14 @@
         >
           <span>⚡ Bật Server HSO</span>
         </el-button>
+        <el-button
+          size="small"
+          type="primary"
+          :loading="launchingClient"
+          @click="handleLaunchClient"
+        >
+          <span>🚀 Mở Game HSO</span>
+        </el-button>
       </div>
     </div>
 
@@ -67,12 +75,17 @@
 
           <div class="launch-guide-box">
             <div class="guide-left">
-              <h3>Hướng dẫn kết nối Client Hiệp Sĩ Online</h3>
+              <h3>Hướng dẫn vào game Hiệp Sĩ Online nhanh</h3>
               <ul>
                 <li><strong>Bước 1:</strong> Đảm bảo trạng thái Server phía trên hiển thị <code>SERVER ONLINE (19129)</code>. Nếu đang tắt, bấm <strong>⚡ Bật Server HSO</strong>.</li>
-                <li><strong>Bước 2:</strong> Trỏ IP/Port trên Client HSO của bạn về <code>{{ overview.serverHost ?? '127.0.0.1' }}:{{ overview.serverPort ?? 19129 }}</code>.</li>
+                <li><strong>Bước 2:</strong> Bấm nút <strong>🚀 Mở Game HSO</strong> để bật trình giả lập <code>AngelChipEmulator</code> (hỗ trợ tự nạp nếu có <code>share ong đất/HSO.jar</code>).</li>
                 <li><strong>Bước 3:</strong> Đăng nhập bằng tài khoản mẫu <code>admin</code> / <code>10012</code> hoặc tạo tài khoản mới ngay tại tab <strong>👤 Tài khoản Game</strong>.</li>
               </ul>
+            </div>
+            <div class="guide-right">
+              <el-button type="primary" size="large" :loading="launchingClient" @click="handleLaunchClient">
+                🎮 VÀO CHƠI NGAY (MỞ CLIENT)
+              </el-button>
             </div>
           </div>
         </el-tab-pane>
@@ -238,6 +251,68 @@
             </div>
           </div>
         </el-tab-pane>
+
+        <!-- TAB 5: KHO VẬT PHẨM -->
+        <el-tab-pane v-if="canManage" label="🎒 Kho Vật phẩm" name="items">
+          <div class="toolbar-row">
+            <el-segmented
+              v-model="itemCategory"
+              :options="[
+                { label: 'Trang bị (item3)', value: 'item3' },
+                { label: 'Tiêu hao (item4)', value: 'item4' },
+                { label: 'Nguyên liệu (item7)', value: 'item7' }
+              ]"
+              size="small"
+              @change="fetchItems(0)"
+            />
+            <el-input
+              v-model="itemKeyword"
+              size="small"
+              placeholder="Tìm tên hoặc ID vật phẩm..."
+              clearable
+              style="width: 240px"
+              @keyup.enter="fetchItems(0)"
+              @clear="fetchItems(0)"
+            />
+            <el-button size="small" type="primary" plain @click="fetchItems(0)">Tìm kiếm</el-button>
+          </div>
+
+          <el-table v-loading="itemsLoading" :data="itemsList" size="small" stripe style="width: 100%">
+            <el-table-column prop="id" label="ID" width="80" />
+            <el-table-column prop="name" label="Tên vật phẩm" min-width="200">
+              <template #default="{ row }">
+                <span class="font-semibold">{{ row.name }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="iconid" label="Icon ID" width="90" align="center" />
+            <el-table-column v-if="itemCategory === 'item3'" prop="level" label="Level" width="85" align="center" />
+            <el-table-column v-if="itemCategory !== 'item3'" prop="price" label="Giá" width="120" align="right">
+              <template #default="{ row }">{{ formatNumber(row.price) }}</template>
+            </el-table-column>
+            <el-table-column v-if="itemCategory !== 'item3'" prop="description" label="Mô tả" min-width="220" show-overflow-tooltip />
+          </el-table>
+
+          <div class="pagination-row">
+            <span class="total-text">Tổng: {{ itemsTotal }} vật phẩm</span>
+            <el-pagination
+              background
+              layout="prev, pager, next"
+              :total="itemsTotal"
+              :page-size="20"
+              :current-page="itemsPage + 1"
+              @current-change="p => fetchItems(p - 1)"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- TAB 6: NHẬT KÝ SERVER -->
+        <el-tab-pane v-if="canManage" label="📜 Nhật ký Server" name="logs">
+          <div class="toolbar-row" style="justify-content: space-between; align-items: center;">
+            <span class="total-text">File log gần nhất: <strong>{{ logFileName || 'Chưa có' }}</strong></span>
+            <el-button size="small" :loading="logsLoading" @click="fetchLogs">🔄 Tải lại Log</el-button>
+          </div>
+          <pre class="log-console">{{ logLines.length ? logLines.join('\n') : 'Không có dữ liệu log.' }}</pre>
+        </el-tab-pane>
       </el-tabs>
     </div>
 
@@ -360,6 +435,7 @@ const canManage = computed(() => authStore.isAdmin || authStore.user?.role === '
 const activeTab = ref('overview')
 const statusLoading = ref(false)
 const startingServer = ref(false)
+const launchingClient = ref(false)
 const submitting = ref(false)
 
 const overview = reactive({
@@ -403,6 +479,17 @@ const giftcodesList = ref([])
 const createGiftVisible = ref(false)
 const newGiftForm = reactive({ giftname: '', vang: 500000, ngoc: 1000, limit: 100, message: '' })
 
+// Items & Logs state
+const itemsLoading = ref(false)
+const itemCategory = ref('item3')
+const itemKeyword = ref('')
+const itemsList = ref([])
+const itemsTotal = ref(0)
+const itemsPage = ref(0)
+const logsLoading = ref(false)
+const logFileName = ref('')
+const logLines = ref([])
+
 async function fetchOverview() {
   statusLoading.value = true
   try {
@@ -425,6 +512,19 @@ async function handleStartServer() {
     ElMessage.error(err?.response?.data?.message || 'Không thể khởi chạy Server HSO!')
   } finally {
     startingServer.value = false
+  }
+}
+
+async function handleLaunchClient() {
+  if (launchingClient.value) return
+  launchingClient.value = true
+  try {
+    const res = await api.post('/game-hso/launch-client')
+    ElMessage.success(res?.data?.message || 'Đã mở giả lập Game HSO!')
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.message || 'Không thể mở giả lập Game HSO!')
+  } finally {
+    launchingClient.value = false
   }
 }
 
@@ -576,12 +676,43 @@ function handleTabChange(tabName) {
     fetchClans(0)
     fetchGiftcodes(0)
   }
+  if (tabName === 'items' && itemsList.value.length === 0) fetchItems(0)
+  if (tabName === 'logs') fetchLogs()
+}
+
+async function fetchItems(page = 0) {
+  itemsLoading.value = true
+  itemsPage.value = page
+  try {
+    const res = await api.get('/game-hso/items', {
+      params: { category: itemCategory.value, keyword: itemKeyword.value, page, size: 20 }
+    })
+    itemsList.value = res?.data?.content ?? []
+    itemsTotal.value = res?.data?.totalElements ?? 0
+  } catch {
+    itemsList.value = []
+  } finally {
+    itemsLoading.value = false
+  }
+}
+
+async function fetchLogs() {
+  logsLoading.value = true
+  try {
+    const res = await api.get('/game-hso/logs', { params: { lines: 150 } })
+    logFileName.value = res?.data?.fileName ?? ''
+    logLines.value = res?.data?.lines ?? []
+  } catch {
+    logLines.value = []
+  } finally {
+    logsLoading.value = false
+  }
 }
 
 onMounted(() => {
   fetchOverview()
   const qTab = route.query.tab
-  if (qTab && canManage.value && ['users', 'players', 'clans'].includes(String(qTab))) {
+  if (qTab && canManage.value && ['users', 'players', 'clans', 'items', 'logs'].includes(String(qTab))) {
     activeTab.value = String(qTab)
     handleTabChange(activeTab.value)
   }
@@ -710,6 +841,28 @@ onMounted(() => {
 .launch-guide-box {
   border-top: 1px solid #f1f5f9;
   padding-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.guide-left {
+  flex: 1 1 420px;
+}
+
+.log-console {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  max-height: 420px;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
 }
 
 .guide-left h3 {

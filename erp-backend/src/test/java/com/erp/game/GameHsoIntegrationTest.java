@@ -52,6 +52,14 @@ public class GameHsoIntegrationTest {
         mvc.perform(get("/api/game-hso/giftcodes").param("page", "0").param("size", "5"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", notNullValue()));
+
+        mvc.perform(get("/api/game-hso/items").param("category", "item3").param("page", "0").param("size", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", notNullValue()));
+
+        mvc.perform(get("/api/game-hso/logs").param("lines", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines", notNullValue()));
     }
 
     @Test

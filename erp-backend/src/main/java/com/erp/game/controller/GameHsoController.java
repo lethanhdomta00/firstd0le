@@ -26,6 +26,12 @@ public class GameHsoController {
         return ResponseEntity.ok(gameHsoService.getOverviewStatus());
     }
 
+    @PostMapping("/launch-client")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Map<String, Object>> launchClient() {
+        return ResponseEntity.ok(gameHsoService.launchClientApp());
+    }
+
     @PostMapping("/start-server")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<Map<String, Object>> startServer() {
@@ -114,5 +120,21 @@ public class GameHsoController {
         int limit = ((Number) body.getOrDefault("limit", 100)).intValue();
         String message = body.get("message") != null ? String.valueOf(body.get("message")) : "";
         return ResponseEntity.ok(gameHsoService.createGiftcode(giftname, vang, ngoc, limit, message));
+    }
+
+    @GetMapping("/items")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<Map<String, Object>> listItems(
+            @RequestParam(defaultValue = "item3") String category,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(gameHsoService.listItems(category, keyword, page, size));
+    }
+
+    @GetMapping("/logs")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<Map<String, Object>> getLogs(@RequestParam(defaultValue = "120") int lines) {
+        return ResponseEntity.ok(gameHsoService.readGameLogs(lines));
     }
 }

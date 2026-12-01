@@ -112,17 +112,18 @@
             <el-button
               type="primary"
               size="small"
+              :loading="launchingHso"
               class="flex-btn"
-              @click="$router.push('/game-hso')"
+              @click="launchHso"
             >
-              ⚔️ Vào Hub HSO
+              🚀 Mở Game
             </el-button>
             <el-button
               v-if="canManage"
               size="small"
               plain
               class="flex-btn"
-              @click="$router.push('/game-hso?tab=users')"
+              @click="$router.push('/game-hso')"
             >
               ⚙️ Quản trị &amp; GM
             </el-button>
@@ -161,6 +162,7 @@ const canManage = computed(() => authStore.isAdmin || authStore.user?.role === '
 const searchKeyword = ref('')
 const selectedCategory = ref('ALL')
 const launchingNso = ref(false)
+const launchingHso = ref(false)
 
 const categoryOptions = [
   { label: 'Tất cả', value: 'ALL' },
@@ -256,6 +258,19 @@ async function launchNso() {
     ElMessage.error(err?.response?.data?.message || 'Không thể mở Game NSO!')
   } finally {
     launchingNso.value = false
+  }
+}
+
+async function launchHso() {
+  if (launchingHso.value) return
+  launchingHso.value = true
+  try {
+    const res = await api.post('/game-hso/launch-client')
+    ElMessage.success(res?.data?.message || 'Đã mở giả lập Game HSO!')
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.message || 'Không thể mở Game HSO!')
+  } finally {
+    launchingHso.value = false
   }
 }
 
