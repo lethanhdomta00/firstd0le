@@ -170,7 +170,13 @@ public class GameHsoService {
             cmd.add("540");
             cmd.add("360");
             if (clientJar != null) {
-                cmd.add(clientJar.toURI().toString());
+                Path stagedJar = emulatorDir.resolve("HSO_Local.jar");
+                if (!stagedJar.toFile().exists()
+                        || stagedJar.toFile().length() != clientJar.length()
+                        || stagedJar.toFile().lastModified() < clientJar.lastModified()) {
+                    Files.copy(clientJar.toPath(), stagedJar, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                cmd.add("HSO_Local.jar");
             }
 
             ProcessBuilder pb = new ProcessBuilder(cmd);
