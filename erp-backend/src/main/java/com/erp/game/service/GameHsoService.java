@@ -170,7 +170,7 @@ public class GameHsoService {
             cmd.add("540");
             cmd.add("360");
             if (clientJar != null) {
-                cmd.add(clientJar.getAbsolutePath());
+                cmd.add(clientJar.toURI().toString());
             }
 
             ProcessBuilder pb = new ProcessBuilder(cmd);
