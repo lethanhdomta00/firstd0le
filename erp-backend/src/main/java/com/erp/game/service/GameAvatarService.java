@@ -42,7 +42,7 @@ public class GameAvatarService {
     @Value("${avatar.game.port:19128}")
     private int gamePort;
 
-    @Value("${avatar.game.server-dir:Avatar-Sv-master-master-20261202T134002Z-1-001/Avatar-Sv-master-master}")
+    @Value("${avatar.game.server-dir:Avatar-Sv-full-20261202T133720Z-1-001/Avatar-Sv-full/Avatar-Sv-master-master}")
     private String serverDirConfig;
 
     @Value("${avatar.game.java-bin:C:\\Program Files\\Java\\jdk-19\\bin\\java.exe}")
@@ -228,7 +228,7 @@ public class GameAvatarService {
     }
 
     private File findAvatarClientJar(Path serverDir) {
-        for (String candidate : List.of("Avatar_Local.jar", clientJarName, "Avatar.jar", "avatar.jar")) {
+        for (String candidate : List.of("Avatar_Local.jar", "Avatar_LAPRO.jar", clientJarName, "Avatar.jar", "avatar.jar")) {
             File f = serverDir.resolve(candidate).toFile();
             if (f.exists() && f.isFile()) return f;
         }
