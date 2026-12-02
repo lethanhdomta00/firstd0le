@@ -98,6 +98,12 @@ const routes = [
         meta: { title: 'Giải trí & Quản trị Game HSO' }
       },
       {
+        path: 'game-avatar',
+        name: 'GameAvatar',
+        component: () => import('../views/GameAvatar.vue'),
+        meta: { title: 'Giải trí & Quản trị Game Avatar' }
+      },
+      {
         path: 'game-nso-play',
         redirect: '/game-nso'
       },

@@ -50,6 +50,13 @@
             >
               {{ hsoStatus.serverOnline ? '● ONLINE' : '● OFFLINE' }}
             </span>
+            <span
+              v-else-if="game.id === 'avatar'"
+              class="status-pill"
+              :class="avatarStatus.serverOnline ? 'online' : 'offline'"
+            >
+              {{ avatarStatus.serverOnline ? '● ONLINE' : '● OFFLINE' }}
+            </span>
             <span v-else-if="game.comingSoon" class="status-pill soon">Sắp ra mắt</span>
           </div>
         </div>
@@ -71,6 +78,13 @@
             <span>⚔️ {{ hsoStatus.totalPlayers ?? 0 }} nhân vật</span>
             <span>•</span>
             <span>🎒 {{ hsoStatus.totalItems ?? 0 }} vật phẩm</span>
+          </div>
+          <div v-else-if="game.id === 'avatar'" class="game-live-stats">
+            <span>👤 {{ avatarStatus.totalUsers ?? 0 }} tài khoản</span>
+            <span>•</span>
+            <span>🟢 {{ avatarStatus.onlinePlayers ?? 0 }} đang chơi</span>
+            <span>•</span>
+            <span>🎒 {{ avatarStatus.totalItems ?? 0 }} vật phẩm</span>
           </div>
           <div v-else class="game-live-stats muted">
             <span>{{ game.metaNote }}</span>
@@ -138,6 +152,36 @@
             </el-button>
           </template>
 
+          <template v-else-if="game.id === 'avatar'">
+            <el-button
+              type="primary"
+              size="small"
+              :loading="launchingAvatar"
+              class="flex-btn"
+              @click="launchAvatar"
+            >
+              🚀 Mở Game
+            </el-button>
+            <el-button
+              v-if="canManage"
+              size="small"
+              plain
+              class="flex-btn"
+              @click="$router.push('/game-avatar')"
+            >
+              ⚙️ Quản trị &amp; GM
+            </el-button>
+            <el-button
+              v-if="canManage"
+              size="small"
+              type="warning"
+              plain
+              @click="$router.push('/game-avatar?tab=players')"
+            >
+              ⚡ Buff / Code
+            </el-button>
+          </template>
+
           <template v-else>
             <el-button size="small" disabled class="flex-btn">
               ⏳ Đang phát triển
@@ -163,6 +207,7 @@ const searchKeyword = ref('')
 const selectedCategory = ref('ALL')
 const launchingNso = ref(false)
 const launchingHso = ref(false)
+const launchingAvatar = ref(false)
 
 const categoryOptions = [
   { label: 'Tất cả', value: 'ALL' },
@@ -181,6 +226,13 @@ const hsoStatus = reactive({
   serverOnline: false,
   totalUsers: 0,
   totalPlayers: 0,
+  totalItems: 0
+})
+
+const avatarStatus = reactive({
+  serverOnline: false,
+  totalUsers: 0,
+  onlinePlayers: 0,
   totalItems: 0
 })
 
@@ -204,6 +256,16 @@ const gamesCatalog = [
     emoji: '⚔️',
     bannerGradient: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 55%, #ec4899 100%)',
     description: 'Máy chủ Hiệp Sĩ Online (Port 19129): Quản lý tài khoản, buff Vàng/Kim Cương/Level nhân vật, bang hội & phát hành Giftcode.',
+    comingSoon: false
+  },
+  {
+    id: 'avatar',
+    name: 'Avatar 2D (Thành Phố Diệu Kỳ)',
+    category: 'RPG',
+    categoryLabel: 'MMORPG Java',
+    emoji: '🌱',
+    bannerGradient: 'linear-gradient(135deg, #065f46 0%, #059669 55%, #14b8a6 100%)',
+    description: 'Máy chủ Avatar 2D (Port 19128): Nông trại, kết hôn, mini-game, quản lý tài khoản, buff Xu/Lượng/Xèng & Giftcode.',
     comingSoon: false
   },
   {
@@ -283,9 +345,32 @@ async function fetchHsoStatus() {
   }
 }
 
+async function fetchAvatarStatus() {
+  try {
+    const res = await api.get('/game-avatar/status')
+    if (res?.data) Object.assign(avatarStatus, res.data)
+  } catch {
+    // Bỏ qua nếu server chưa kết nối
+  }
+}
+
+async function launchAvatar() {
+  if (launchingAvatar.value) return
+  launchingAvatar.value = true
+  try {
+    const res = await api.post('/game-avatar/launch-client')
+    ElMessage.success(res?.data?.message || 'Đã mở giả lập Game Avatar!')
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.message || 'Không thể mở Game Avatar!')
+  } finally {
+    launchingAvatar.value = false
+  }
+}
+
 onMounted(() => {
   fetchNsoStatus()
   fetchHsoStatus()
+  fetchAvatarStatus()
 })
 </script>
 
