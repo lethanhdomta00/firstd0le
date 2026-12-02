@@ -57,6 +57,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/orders/payment-webhook").permitAll()
                 .requestMatchers("/api/copilot/reports/download/**").permitAll()
                 .requestMatchers("/api/game-nso/icons/**").permitAll()
+                .requestMatchers("/api/game-avatar/icons/**").permitAll()
                 .requestMatchers("/api/workflow/approvals/quick-token-decision").permitAll()
                 .requestMatchers("/ws-chat/**").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()

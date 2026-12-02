@@ -502,6 +502,22 @@ public class GameAvatarService {
         return buildPageResponse(content, total, safePage, safeSize);
     }
 
+    public byte[] getItemIconBytes(int iconId) {
+        if (iconId < 0) return null;
+        Path base = resolveConfiguredPath(serverDirConfig);
+        for (String sub : List.of("res/medium/item", "res/hd/item", "res/medium/big", "res/hd/big")) {
+            File f = base.resolve(sub).resolve(iconId + ".png").toFile();
+            if (f.exists() && f.isFile()) {
+                try {
+                    return Files.readAllBytes(f.toPath());
+                } catch (Exception ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
     public Map<String, Object> readGameLogs(int lines) {
         int safeLines = Math.min(Math.max(10, lines), 500);
         Path logsDir = resolveConfiguredPath(serverDirConfig).resolve("logs");

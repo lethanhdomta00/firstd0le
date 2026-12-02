@@ -57,6 +57,9 @@ public class GameAvatarIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", notNullValue()));
 
+        mvc.perform(get("/api/game-avatar/icons/327"))
+                .andExpect(status().isOk());
+
         mvc.perform(get("/api/game-avatar/logs").param("lines", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lines", notNullValue()));

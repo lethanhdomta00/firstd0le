@@ -2,11 +2,14 @@ package com.erp.game.controller;
 
 import com.erp.game.service.GameAvatarService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/game-avatar")
@@ -134,6 +137,18 @@ public class GameAvatarController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(gameAvatarService.listItems(keyword, page, size));
+    }
+
+    @GetMapping("/icons/{iconId}")
+    public ResponseEntity<byte[]> getItemIcon(@PathVariable int iconId) {
+        byte[] bytes = gameAvatarService.getItemIconBytes(iconId);
+        if (bytes == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS))
+                .contentType(MediaType.IMAGE_PNG)
+                .body(bytes);
     }
 
     @GetMapping("/logs")

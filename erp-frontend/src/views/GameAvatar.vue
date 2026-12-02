@@ -280,6 +280,17 @@
 
           <el-table v-loading="itemsLoading" :data="itemsList" size="small" stripe style="width: 100%">
             <el-table-column prop="id" label="ID" width="80" />
+            <el-table-column label="Ảnh" width="70" align="center">
+              <template #default="{ row }">
+                <img
+                  v-if="row.icon !== null && row.icon !== undefined && row.icon >= 0"
+                  :src="`/api/game-avatar/icons/${row.icon}`"
+                  :alt="row.name"
+                  class="avatar-item-icon"
+                  @error="e => { e.target.style.display = 'none' }"
+                />
+              </template>
+            </el-table-column>
             <el-table-column prop="name" label="Tên vật phẩm" min-width="200">
               <template #default="{ row }">
                 <span class="font-semibold">{{ row.name }}</span>
@@ -915,5 +926,13 @@ onMounted(() => {
 
 .font-semibold {
   font-weight: 600;
+}
+
+.avatar-item-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  vertical-align: middle;
 }
 </style>
