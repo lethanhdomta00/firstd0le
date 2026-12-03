@@ -42,7 +42,7 @@ public class GameAvatarService {
     @Value("${avatar.game.port:19128}")
     private int gamePort;
 
-    @Value("${avatar.game.server-dir:Avatar-Sv-full-20261202T133720Z-1-001/Avatar-Sv-full/Avatar-Sv-master-master}")
+    @Value("${avatar.game.server-dir:Avatar-Sv-full/Avatar-Sv-master-master}")
     private String serverDirConfig;
 
     @Value("${avatar.game.java-bin:C:\\Program Files\\Java\\jdk-19\\bin\\java.exe}")
