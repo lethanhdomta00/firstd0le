@@ -662,8 +662,8 @@
       </el-form>
     </BaseDialog>
 
-    <!-- Trợ lý ảo ERP AI Chatbot Widget (Nổi ở góc phải dưới, ẩn khi đang ở trang chat /chat) -->
-    <ChatWidget v-if="route.path !== '/chat'" ref="chatWidgetRef" />
+    <!-- Trợ lý ảo ERP AI Chatbot Widget (Nổi ở góc phải dưới, ẩn khi đang ở trang chat /chat hoặc game Juicy Drop) -->
+    <ChatWidget v-if="route.path !== '/chat' && route.path !== '/game-juicy-drop'" ref="chatWidgetRef" />
   </el-container>
 </template>
 

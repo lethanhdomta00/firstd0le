@@ -182,6 +182,17 @@
             </el-button>
           </template>
 
+          <template v-else-if="game.id === 'juicy-drop'">
+            <el-button
+              type="primary"
+              size="small"
+              class="flex-btn"
+              @click="$router.push('/game-juicy-drop')"
+            >
+              🚀 Chơi Ngay
+            </el-button>
+          </template>
+
           <template v-else>
             <el-button size="small" disabled class="flex-btn">
               ⏳ Đang phát triển
@@ -266,6 +277,17 @@ const gamesCatalog = [
     emoji: '🌱',
     bannerGradient: 'linear-gradient(135deg, #065f46 0%, #059669 55%, #14b8a6 100%)',
     description: 'Máy chủ Avatar 2D (Port 19128): Nông trại, kết hôn, mini-game, quản lý tài khoản, buff Xu/Lượng/Xèng & Giftcode.',
+    comingSoon: false
+  },
+  {
+    id: 'juicy-drop',
+    name: 'Juicy Drop: Fever Merge',
+    category: 'MINI',
+    categoryLabel: 'Puzzle Vật Lý 2D',
+    emoji: '🍉',
+    bannerGradient: 'linear-gradient(135deg, #be123c 0%, #f97316 55%, #facc15 100%)',
+    description: 'Game thả & ghép trái cây vật lý 2D siêu cuốn: Combo Fever, Power-Up (Shake, Bomb, Upgrade) và bảng xếp hạng.',
+    metaNote: 'Chơi trực tiếp trên trình duyệt • Hỗ trợ Mobile & Desktop',
     comingSoon: false
   },
   {

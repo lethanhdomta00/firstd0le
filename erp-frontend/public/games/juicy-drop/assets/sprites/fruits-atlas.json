@@ -1,0 +1,63 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cellSize": 512,
+  "mipCellSize": 256,
+  "frames": {
+    "1": {
+      "name": "blueberry",
+      "col": 0,
+      "row": 0
+    },
+    "2": {
+      "name": "cherry",
+      "col": 1,
+      "row": 0
+    },
+    "3": {
+      "name": "kiwi",
+      "col": 2,
+      "row": 0
+    },
+    "4": {
+      "name": "lemon",
+      "col": 3,
+      "row": 0
+    },
+    "5": {
+      "name": "plum",
+      "col": 0,
+      "row": 1
+    },
+    "6": {
+      "name": "orange",
+      "col": 1,
+      "row": 1
+    },
+    "7": {
+      "name": "peach",
+      "col": 2,
+      "row": 1
+    },
+    "8": {
+      "name": "pear",
+      "col": 3,
+      "row": 1
+    },
+    "9": {
+      "name": "pineapple",
+      "col": 0,
+      "row": 2
+    },
+    "10": {
+      "name": "coconut",
+      "col": 1,
+      "row": 2
+    },
+    "11": {
+      "name": "melon",
+      "col": 2,
+      "row": 2
+    }
+  }
+}

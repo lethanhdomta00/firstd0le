@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "board": {
+    "logicalWidth": 420,
+    "logicalHeight": 620,
+    "dangerLineY": 110,
+    "dangerGraceSec": 1.2,
+    "dangerHoldSec": 3.0,
+    "dangerMaxSpeed": 0.65
+  },
+  "physics": {
+    "engine": "planck",
+    "fixedHz": 60,
+    "maxSubSteps": 5,
+    "scalePxPerMeter": 60,
+    "gravityY": 22,
+    "restitution": 0.18,
+    "friction": 0.15,
+    "linearDamping": 0.2,
+    "angularDamping": 0.35,
+    "velocityIterations": 8,
+    "positionIterations": 4,
+    "allowSleep": true
+  },
+  "magnet": {
+    "enabled": true,
+    "maxSurfaceGapPx": 6,
+    "maxForce": 0.00035,
+    "disableWhenMovingCountOver": 14
+  },
+  "spawn": {
+    "dropCooldownSec": 0.45,
+    "openingDropsCount": 3,
+    "openingAllowedTiers": [1, 2],
+    "weightsByTier": {
+      "1": 40,
+      "2": 30,
+      "3": 18,
+      "4": 9,
+      "5": 3
+    },
+    "shuffleBagSize": 20
+  },
+  "combo": {
+    "windowSec": 1.5,
+    "maxMultiplier": 8
+  },
+  "fever": {
+    "chargeBasePercent": 4,
+    "chargeTierDivisor": 2,
+    "durationSec": 10,
+    "scoreMultiplier": 2
+  },
+  "economy": {
+    "endGameScorePerCoin": 50,
+    "endGameMinCoins": 5,
+    "discoveryBonusByTier": {
+      "6": 20,
+      "7": 30,
+      "8": 50,
+      "9": 80,
+      "10": 120,
+      "11": 200
+    },
+    "powerUpPrices": {
+      "shake": 60,
+      "bomb": 100
+    },
+    "freeShakePerRun": 1,
+    "maxRevivePerRun": 2,
+    "reviveClearTopRatio": 0.4
+  },
+  "ads": {
+    "skipInterstitialFirstRun": true
+  }
+}
+

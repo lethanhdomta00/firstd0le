@@ -104,6 +104,12 @@ const routes = [
         meta: { title: 'Giải trí & Quản trị Game Avatar' }
       },
       {
+        path: 'game-juicy-drop',
+        name: 'GameJuicyDrop',
+        component: () => import('../views/GameJuicyDrop.vue'),
+        meta: { title: 'Juicy Drop: Fever Merge' }
+      },
+      {
         path: 'game-nso-play',
         redirect: '/game-nso'
       },

@@ -1,0 +1,1447 @@
+import {
+  getFruitName,
+  getStrings,
+  LanguageCode,
+  SUPPORTED_LANGUAGES,
+} from '../config/i18n';
+import { getTierConfig, TIERS } from '../config/tiers';
+import { QualityLevel } from '../core/QualityManager';
+import { UserSettings } from '../core/SettingsManager';
+import { ScoreHistoryEntry } from '../core/StorageService';
+import { ChallengeConfig, GameMode, HudSnapshot } from '../game/GameEngine';
+import { AVATAR_FRAMES, AvatarFrameId, DailyMission, FRUIT_THEMES, FruitThemeId, JAR_FRAMES, JarFrameId } from '../game/MetaShop';
+import { generateRandomPlayerName, MatchComparisonResult } from '../game/LeaderboardSimulator';
+
+const AVATARS = [
+  { id: 'fox', icon: '🦊', bg: 'linear-gradient(135deg, #f97316, #ef4444)', ring: '#fb923c' },
+  { id: 'dragon', icon: '🐉', bg: 'linear-gradient(135deg, #10b981, #059669)', ring: '#34d399' },
+  { id: 'wolf', icon: '🐺', bg: 'linear-gradient(135deg, #6366f1, #312e81)', ring: '#818cf8' },
+  { id: 'lion', icon: '🦁', bg: 'linear-gradient(135deg, #f59e0b, #b45309)', ring: '#fbbf24' },
+  { id: 'ninja', icon: '🥷', bg: 'linear-gradient(135deg, #334155, #0f172a)', ring: '#94a3b8' },
+  { id: 'robot', icon: '🤖', bg: 'linear-gradient(135deg, #06b6d4, #2563eb)', ring: '#22d3ee' },
+  { id: 'tiger', icon: '🐯', bg: 'linear-gradient(135deg, #ea580c, #eab308)', ring: '#facc15' },
+  { id: 'alien', icon: '👾', bg: 'linear-gradient(135deg, #a855f7, #ec4899)', ring: '#e879f9' },
+  { id: 'eagle', icon: '🦅', bg: 'linear-gradient(135deg, #0284c7, #1e3a8a)', ring: '#38bdf8' },
+  { id: 'mage', icon: '🧙', bg: 'linear-gradient(135deg, #7c3aed, #4c1d95)', ring: '#c084fc' },
+  { id: 'unicorn', icon: '🦄', bg: 'linear-gradient(135deg, #f472b6, #a855f7)', ring: '#f9a8d4' },
+  { id: 'panda', icon: '🐼', bg: 'linear-gradient(135deg, #475569, #1e293b)', ring: '#cbd5e1' },
+  { id: 'phoenix', icon: '🐦‍🔥', bg: 'linear-gradient(135deg, #dc2626, #f59e0b)', ring: '#fbbf24' },
+  { id: 'shark', icon: '🦈', bg: 'linear-gradient(135deg, #0ea5e9, #0369a1)', ring: '#7dd3fc' },
+  { id: 'trex', icon: '🦖', bg: 'linear-gradient(135deg, #16a34a, #15803d)', ring: '#4ade80' },
+  { id: 'cat', icon: '🐱', bg: 'linear-gradient(135deg, #fb923c, #f43f5e)', ring: '#fda4af' },
+  { id: 'owl', icon: '🦉', bg: 'linear-gradient(135deg, #78350f, #b45309)', ring: '#fcd34d' },
+  { id: 'octopus', icon: '🐙', bg: 'linear-gradient(135deg, #ec4899, #9333ea)', ring: '#f472b6' },
+  { id: 'bee', icon: '🐝', bg: 'linear-gradient(135deg, #eab308, #713f12)', ring: '#fde047' },
+  { id: 'butterfly', icon: '🦋', bg: 'linear-gradient(135deg, #3b82f6, #8b5cf6)', ring: '#93c5fd' },
+  { id: 'crown', icon: '👑', bg: 'linear-gradient(135deg, #fbbf24, #d97706)', ring: '#fef08a' },
+  { id: 'lightning', icon: '⚡', bg: 'linear-gradient(135deg, #facc15, #2563eb)', ring: '#fde047' },
+  { id: 'flame', icon: '🔥', bg: 'linear-gradient(135deg, #ef4444, #f97316)', ring: '#fca5a5' },
+  { id: 'crystal', icon: '💎', bg: 'linear-gradient(135deg, #22d3ee, #6366f1)', ring: '#67e8f9' },
+  { id: 'astro', icon: '🧑‍🚀', bg: 'linear-gradient(135deg, #1e1b4b, #4338ca)', ring: '#a5b4fc' },
+  { id: 'vampire', icon: '🧛', bg: 'linear-gradient(135deg, #881337, #4c0519)', ring: '#fb7185' },
+  { id: 'pirate', icon: '🏴‍☠️', bg: 'linear-gradient(135deg, #27272a, #09090b)', ring: '#a1a1aa' },
+  { id: 'samurai', icon: '👹', bg: 'linear-gradient(135deg, #b91c1c, #450a0a)', ring: '#f87171' },
+  { id: 'raccoon', icon: '🦝', bg: 'linear-gradient(135deg, #64748b, #334155)', ring: '#cbd5e1' },
+  { id: 'frog', icon: '🐸', bg: 'linear-gradient(135deg, #22c55e, #15803d)', ring: '#86efac' },
+] as const;
+
+const AVATAR_KEY = 'juicy_drop_avatar_v1';
+
+export interface HudCallbacks {
+  onRestart: () => void;
+  onPlayAgainAfterGameOver: () => void;
+  onUseShake: () => void;
+  onUseBomb: () => void;
+  onUseUpgrade: () => void;
+  onUseWild: () => void;
+  onUseFreeze: () => void;
+  onClaimFloatingGift: () => void;
+  onSelectGameMode: (mode: GameMode, challengeCfg?: ChallengeConfig) => void;
+  onClaimStreak: () => void;
+  onClaimMission: (id: DailyMission['id']) => void;
+  onSelectTheme: (id: FruitThemeId) => void;
+  onSelectFrame: (id: JarFrameId) => void;
+  onSelectAvatarFrame: (id: AvatarFrameId) => void;
+  onUseRevive: () => void;
+  onUseDoubleCoins: () => void;
+  onOpenSettings: () => void;
+  onCloseSettings: () => void;
+  onUpdateSettings: (patch: Partial<Omit<UserSettings, 'schemaVersion'>>) => void;
+  onSetPlayerName: (name: string) => void;
+  onUiClick: () => void;
+}
+
+function atlasIconStyle(tier: number): string {
+  const cfg = getTierConfig(tier);
+  const posX = (cfg.atlasCol / 3) * 100;
+  const posY = (cfg.atlasRow / 2) * 100;
+  return `background-image:url('./assets/sprites/fruits-atlas-sm.webp');background-size:400% 300%;background-position:${posX}% ${posY}%`;
+}
+
+export class HudOverlay {
+  public readonly gameCanvas: HTMLCanvasElement;
+  public readonly bgCanvas: HTMLCanvasElement;
+
+  private readonly elShell: HTMLElement;
+  private readonly elToast: HTMLElement;
+  private readonly elScore: HTMLElement;
+  private readonly elBest: HTMLElement;
+  private readonly elCoins: HTMLElement;
+  private readonly elComboBadge: HTMLElement;
+  private readonly elNext1: HTMLElement;
+  private readonly elNext1Name: HTMLElement;
+  private readonly elNext2: HTMLElement;
+  private readonly elFeverFill: HTMLElement;
+  private readonly elFeverLabel: HTMLElement;
+  private readonly elFeverCard: HTMLElement;
+  private readonly elBtnShake: HTMLButtonElement;
+  private readonly elShakeCost: HTMLElement;
+  private readonly elBtnBomb: HTMLButtonElement;
+  private readonly elBombCost: HTMLElement;
+  private readonly elBtnUpgrade: HTMLButtonElement;
+  private readonly elUpgradeCost: HTMLElement;
+  private readonly elBtnWild: HTMLButtonElement;
+  private readonly elWildCost: HTMLElement;
+  private readonly elBtnFreeze: HTMLButtonElement;
+  private readonly elFreezeCost: HTMLElement;
+  private readonly elFloatingGift: HTMLButtonElement;
+  private readonly elModeHudPill: HTMLElement;
+  private selectedGameMode: GameMode = 'classic';
+  private selectedChallengeCfg: ChallengeConfig = { kind: 'time', value: 60, betCoins: 0 };
+  private exitedToMenu = false;
+  private readonly elEvoItems: HTMLElement[];
+
+  // Modals
+  private readonly elWelcomeModal: HTMLElement;
+  private readonly inWelcomeName: HTMLInputElement;
+  private readonly elWelcomeAvatar: HTMLElement;
+  private readonly elSettingsAvatar: HTMLElement;
+  private readonly elHudAvatar: HTMLElement;
+  private readonly elAvatarModal: HTMLElement;
+  private readonly elAvatarGrid: HTMLElement;
+  private readonly elPlayerBadge: HTMLElement;
+  private avatarId: string;
+  private readonly elSettingsModal: HTMLElement;
+  private readonly inSettingsName: HTMLInputElement;
+  private readonly elHistoryModal: HTMLElement;
+  private readonly elHistoryList: HTMLElement;
+  private readonly elMetaModal: HTMLElement;
+  private readonly elMetaBody: HTMLElement;
+  private activeMetaTab: 'shop' | 'missions' | 'book' | 'guide' = 'shop';
+  private latestSnap: HudSnapshot | null = null;
+  private readonly metaCallbacks: HudCallbacks;
+  private readonly elGameOverModal: HTMLElement;
+  private readonly elGoScore: HTMLElement;
+  private readonly elGoBest: HTMLElement;
+  private readonly elGoCoins: HTMLElement;
+  private readonly elGoFruitIcon: HTMLElement;
+  private readonly elGoFruitName: HTMLElement;
+  private readonly elGoTopBadge: HTMLElement;
+  private readonly elGoRivalHint: HTMLElement;
+  private readonly elGoCompareList: HTMLElement;
+  private readonly elBtnRevive: HTMLButtonElement;
+  private readonly elBtnDoubleCoins: HTMLButtonElement;
+
+  // Settings inputs
+  private readonly inSfxToggle: HTMLInputElement;
+  private readonly inBgmToggle: HTMLInputElement;
+  private readonly inSfxVol: HTMLInputElement;
+  private readonly inBgmVol: HTMLInputElement;
+  private readonly inNumbers: HTMLInputElement;
+  private readonly inAimGuide: HTMLInputElement;
+  private readonly inReduceShake: HTMLInputElement;
+  private readonly inLeftHanded: HTMLInputElement;
+  private readonly inMagnet: HTMLInputElement;
+  private readonly qualityButtons: HTMLButtonElement[];
+  private readonly langButtons: HTMLButtonElement[];
+
+  // Localized text targets
+  private readonly root: HTMLElement;
+
+  // Cached values
+  private lastScore = -1;
+  private lastBest = -1;
+  private lastCoins = -1;
+  private lastCombo = -1;
+  private lastNextTier = -1;
+  private lastAfterNextTier = -1;
+  private lastHighestTier = -1;
+  private lastGameOver = false;
+  private lastLeftHanded = false;
+  private lastPlayerName = '';
+  private lastLang: LanguageCode | null = null;
+  private lastToast: string | null = null;
+  private lastFeverKey = '';
+  private lastShakeKey = '';
+  private latestHistory: readonly ScoreHistoryEntry[] = [];
+  private latestLang: LanguageCode = 'en';
+
+  constructor(root: HTMLElement, callbacks: HudCallbacks) {
+    this.root = root;
+    const evoHtml = TIERS.map(
+      (t) =>
+        `<div class="evo-item" data-tier="${t.tier}">
+          <span class="evo-sprite" style="${atlasIconStyle(t.tier)}"></span>
+        </div>`,
+    ).join('');
+
+    const langBtnsHtml = SUPPORTED_LANGUAGES.map(
+      (l) => `<button class="wood-btn lang-btn" data-lang="${l.code}" type="button">${l.label}</button>`,
+    ).join('');
+
+    root.innerHTML = `
+      <canvas id="bg-canvas"></canvas>
+      <div id="toast-banner" class="toast-banner" style="display:none"></div>
+
+      <div id="game-shell" class="game-shell">
+        <!-- Left column on PC / Top bar on Mobile -->
+        <aside class="hud-left">
+          <div class="brand-block">
+            <div class="game-logo">Juicy Drop</div>
+            <div class="badge-row">
+              <span class="badge badge--amber">FEVER MERGE</span>
+              <span id="player-name-badge" class="badge badge--green">Player</span>
+            </div>
+          </div>
+
+          <div id="btn-score-card" class="wood-card score-card score-card--clickable">
+            <div class="wood-card__inner">
+              <div class="score-head">
+                <div class="score-title-wrap">
+                  <button id="hud-avatar-btn" class="cool-avatar cool-avatar--xs" type="button" title="Đổi Avatar">🦊</button>
+                  <span class="card-kicker" data-i18n="score">SCORE</span>
+                </div>
+                <span class="coin-pill">💰 <strong id="val-coins">0</strong></span>
+              </div>
+              <div class="score-line">
+                <span id="val-score" class="score-num">0</span>
+                <span id="combo-badge" class="badge badge--amber" style="display:none">x2</span>
+              </div>
+              <div class="best-line"><span data-i18n="best">Best</span>: <strong id="val-best">0</strong></div>
+            </div>
+          </div>
+
+          <div id="fever-card" class="wood-card fever-card">
+            <div class="wood-card__inner fever-inner">
+              <div class="fever-top">
+                <span class="card-kicker" data-i18n="fever">FEVER</span>
+                <span id="fever-label" class="badge badge--amber">0%</span>
+              </div>
+              <div class="fever-track">
+                <div id="fever-fill" class="fever-fill"></div>
+              </div>
+              <div id="mode-hud-pill" class="mode-hud-pill" style="display:none"></div>
+            </div>
+          </div>
+
+          <div class="wood-card next-card">
+            <div class="wood-card__inner next-inner">
+              <div class="card-kicker" data-i18n="next">NEXT</div>
+              <div class="next-queue">
+                <div class="next-slot">
+                  <div id="next-preview-1" class="next-orb next-orb--lg"></div>
+                  <span id="next-name-1" class="next-name">Blueberry</span>
+                </div>
+                <span class="next-arrow">→</span>
+                <div class="next-slot">
+                  <div id="next-preview-2" class="next-orb next-orb--sm"></div>
+                  <span class="next-sub" data-i18n="then">Then</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center Stage: Honey Wood Jar -->
+        <main class="jar-stage">
+          <button id="btn-floating-gift" class="floating-gift-btn" type="button" style="display:none">
+            🎁 +20 Xu
+          </button>
+          <div class="jar-wrapper">
+            <canvas id="game-canvas"></canvas>
+          </div>
+        </main>
+
+        <!-- Right column on PC / Bottom bar on Mobile -->
+        <aside class="hud-right">
+          <div class="wood-card evo-card">
+            <div class="wood-card__inner evo-inner">
+              <div class="card-kicker" data-i18n="evolution">EVOLUTION</div>
+              <div class="evo-ring">${evoHtml}</div>
+            </div>
+          </div>
+
+          <div class="action-bar action-bar--items">
+            <button id="btn-shake" class="wood-btn item-btn wood-btn--primary" type="button" title="Rung hũ">
+              <span class="item-ico">⚡</span><span class="item-name" data-i18n="shake">Rung</span>
+              <span id="shake-cost" class="badge badge--amber">FREE</span>
+            </button>
+            <button id="btn-bomb" class="wood-btn item-btn" type="button" title="Bom dọn quả nhỏ (100 Xu)">
+              <span class="item-ico">💣</span><span class="item-name">Bom</span>
+              <span id="bomb-cost" class="badge badge--amber">💰100</span>
+            </button>
+            <button id="btn-upgrade" class="wood-btn item-btn" type="button" title="Nâng cấp 1 quả lên cấp kế (80 Xu)">
+              <span class="item-ico">⬆️</span><span class="item-name">Nâng</span>
+              <span id="upgrade-cost" class="badge badge--amber">💰80</span>
+            </button>
+            <button id="btn-freeze" class="wood-btn item-btn" type="button" title="Đóng băng vạch đỏ 12 giây (70 Xu)">
+              <span class="item-ico">❄️</span><span class="item-name">Băng</span>
+              <span id="freeze-cost" class="badge badge--amber">💰70</span>
+            </button>
+            <button id="btn-wild" class="wood-btn item-btn" type="button" title="Đổi quả trên tay thành Cầu Vồng Wild Orb (120 Xu)">
+              <span class="item-ico">🌈</span><span class="item-name">Wild</span>
+              <span id="wild-cost" class="badge badge--amber">💰120</span>
+            </button>
+          </div>
+          <div class="action-bar action-bar--utils">
+            <button id="btn-share" class="wood-btn" type="button" title="Chia sẻ link chơi game">🔗</button>
+            <button id="btn-help" class="wood-btn" type="button" title="Hướng dẫn &amp; Công dụng Item">❓</button>
+            <button id="btn-meta" class="wood-btn" type="button" title="Cửa hàng, Nhiệm vụ & Sổ tay">🛍️</button>
+            <button id="btn-history" class="wood-btn" type="button">🏆<span class="btn-label-sm" data-i18n="topHistory">Top</span></button>
+            <button id="btn-settings" class="wood-btn" type="button">⚙️</button>
+            <button id="btn-restart" class="wood-btn wood-btn--soft" type="button">↻</button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Settings Modal -->
+      <div id="settings-modal" class="modal-backdrop" style="display:none">
+        <div class="wood-card modal-card">
+          <div class="wood-card__inner modal-inner">
+            <div class="modal-head">
+              <h2 class="modal-title">⚙️ <span data-i18n="settings">Settings</span></h2>
+              <button id="btn-close-settings" class="wood-btn wood-btn--icon" type="button">✕</button>
+            </div>
+
+            <div class="modal-scroll-body">
+
+            <div class="setting-row">
+              <span class="setting-label">👤 <span data-i18n="playerName">Player Name</span></span>
+              <div class="settings-identity">
+                <button id="settings-avatar-badge" class="cool-avatar cool-avatar--sm" type="button" title="Bấm để đổi Avatar ngẫu nhiên">🦊</button>
+                <input id="in-settings-name" type="text" maxlength="16" class="name-input name-input--sm" />
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <div class="card-kicker" data-i18n="language">Language</div>
+              <div class="lang-row">${langBtnsHtml}</div>
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label">
+                <input id="in-sfx" type="checkbox" />
+                <span data-i18n="sfx">Sound (SFX)</span>
+              </label>
+              <input id="in-sfx-vol" type="range" min="0" max="1" step="0.05" class="slider" />
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label">
+                <input id="in-bgm" type="checkbox" />
+                <span data-i18n="bgm">Music (BGM)</span>
+              </label>
+              <input id="in-bgm-vol" type="range" min="0" max="1" step="0.05" class="slider" />
+            </div>
+
+            <div class="setting-block">
+              <div class="card-kicker" data-i18n="quality">Graphics Quality</div>
+              <div class="quality-row">
+                <button class="wood-btn q-btn" data-q="high" type="button" data-i18n="qualityHigh">High</button>
+                <button class="wood-btn q-btn" data-q="medium" type="button" data-i18n="qualityMed">Med</button>
+                <button class="wood-btn q-btn" data-q="low" type="button" data-i18n="qualityLow">Low</button>
+              </div>
+            </div>
+
+            <div class="setting-toggles">
+              <label class="setting-label">
+                <input id="in-numbers" type="checkbox" />
+                <span data-i18n="showTierNumbers">Show Tier Numbers</span>
+              </label>
+              <label class="setting-label">
+                <input id="in-aim-guide" type="checkbox" />
+                <span>Kẻ góc (Đường ngắm)</span>
+              </label>
+              <label class="setting-label">
+                <input id="in-reduce-shake" type="checkbox" />
+                <span data-i18n="reduceShake">Reduce Screen Shake</span>
+              </label>
+              <label class="setting-label">
+                <input id="in-left-handed" type="checkbox" />
+                <span data-i18n="leftHanded">Left-Handed Layout</span>
+              </label>
+              <label class="setting-label">
+                <input id="in-magnet" type="checkbox" />
+                <span data-i18n="smartMagnet">Smart Magnetic Nudge</span>
+              </label>
+            </div>
+            </div>
+
+            <div class="modal-actions-row">
+              <button id="btn-done-settings" class="wood-btn wood-btn--primary" type="button" data-i18n="continuePlay">
+                Continue
+              </button>
+              <button id="btn-exit-to-menu" class="wood-btn wood-btn--soft" type="button">
+                🚪 Thoát
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Avatar Picker Modal (30 Avatars) -->
+      <div id="avatar-modal" class="modal-backdrop" style="display:none">
+        <div class="wood-card modal-card">
+          <div class="wood-card__inner modal-inner">
+            <div class="modal-head">
+              <h2 class="modal-title">🎭 Chọn Avatar (30)</h2>
+              <button id="btn-close-avatar" class="wood-btn wood-btn--icon" type="button">✕</button>
+            </div>
+            <div id="avatar-grid" class="avatar-grid modal-scroll-body"></div>
+            <div class="modal-actions-row">
+              <button id="btn-avatar-random" class="wood-btn wood-btn--primary" type="button">🎲 Ngẫu nhiên</button>
+              <button id="btn-done-avatar" class="wood-btn" type="button">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Meta Shop / Missions / Discovery Modal -->
+      <div id="meta-modal" class="modal-backdrop" style="display:none">
+        <div class="wood-card modal-card">
+          <div class="wood-card__inner modal-inner">
+            <div class="modal-head">
+              <h2 class="modal-title">🛍️ Cửa Hàng &amp; Sổ Tay</h2>
+              <button id="btn-close-meta" class="wood-btn wood-btn--icon" type="button">✕</button>
+            </div>
+            <div class="meta-tabs">
+              <button class="wood-btn meta-tab-btn is-active" data-metatab="shop" type="button">🛍️ Skin</button>
+              <button class="wood-btn meta-tab-btn" data-metatab="missions" type="button">🎯 Nhiệm vụ</button>
+              <button class="wood-btn meta-tab-btn" data-metatab="book" type="button">📖 Sổ tay</button>
+              <button class="wood-btn meta-tab-btn" data-metatab="guide" type="button">❓ Hướng dẫn</button>
+            </div>
+            <div id="meta-body" class="modal-scroll-body"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- High Score History Modal -->
+      <div id="history-modal" class="modal-backdrop" style="display:none">
+        <div class="wood-card modal-card">
+          <div class="wood-card__inner modal-inner">
+            <div class="modal-head">
+              <h2 class="modal-title">🏆 <span data-i18n="historyTitle">High Score History</span></h2>
+              <button id="btn-close-history" class="wood-btn wood-btn--icon" type="button">✕</button>
+            </div>
+            <div id="history-list" class="history-list"></div>
+            <button id="btn-done-history" class="wood-btn wood-btn--primary" type="button" data-i18n="close">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Welcome Name Entry Modal -->
+      <div id="welcome-modal" class="modal-backdrop" style="display:none">
+        <div class="wood-card modal-card">
+          <div class="wood-card__inner modal-inner modal-center">
+            <div class="modal-title modal-title--lg">🍉 Juicy Drop</div>
+            <div class="welcome-sub" data-i18n="welcomeSub">Enter your name!</div>
+            <div class="avatar-picker-row">
+              <div id="welcome-avatar-badge" class="cool-avatar cool-avatar--lg">🦊</div>
+              <button id="btn-random-avatar" class="wood-btn" type="button">🎭 Đổi Avatar</button>
+            </div>
+            <input
+              id="in-welcome-name"
+              type="text"
+              maxlength="16"
+              autocomplete="nickname"
+              class="name-input"
+            />
+            <div class="mode-block">
+              <div class="card-kicker">CHẾ ĐỘ CHƠI</div>
+              <div class="mode-row">
+                <button id="btn-mode-offline" class="wood-btn mode-btn is-active" type="button">
+                  🎮 Offline
+                </button>
+                <button id="btn-mode-online" class="wood-btn mode-btn mode-btn--soon" type="button">
+                  🌐 Online <span class="mode-soon-tag">(Đang phát triển thêm)</span>
+                </button>
+              </div>
+              <div id="welcome-mode-note" class="mode-note" style="display:none">
+                🚧 Chế độ Online đang được phát triển thêm, vui lòng chọn Offline!
+              </div>
+              <div class="submode-row submode-row--4">
+                <button class="wood-btn submode-btn is-active" data-submode="classic" type="button">♾️ Classic</button>
+                <button class="wood-btn submode-btn" data-submode="blitz" type="button">⚡ Blitz 2p</button>
+                <button class="wood-btn submode-btn" data-submode="daily" type="button">📅 Daily</button>
+                <button class="wood-btn submode-btn" data-submode="challenge" type="button">⚔️ Thách Đấu</button>
+              </div>
+              <div id="challenge-config-box" class="challenge-config-box" style="display:none">
+                <div class="submode-row">
+                  <button class="wood-btn ch-kind-btn is-active" data-chkind="time" type="button">⏱️ Đua Thời Gian</button>
+                  <button class="wood-btn ch-kind-btn" data-chkind="target" type="button">🎯 Đua Mốc Điểm</button>
+                </div>
+                <div id="challenge-val-row" class="submode-row">
+                  <button class="wood-btn ch-val-btn" data-chval="45" type="button">45s</button>
+                  <button class="wood-btn ch-val-btn is-active" data-chval="60" type="button">60s</button>
+                  <button class="wood-btn ch-val-btn" data-chval="90" type="button">90s</button>
+                </div>
+                <div class="submode-row submode-row--4">
+                  <button class="wood-btn ch-bet-btn is-active" data-chbet="0" type="button">Cược 0</button>
+                  <button class="wood-btn ch-bet-btn" data-chbet="50" type="button">🪙50</button>
+                  <button class="wood-btn ch-bet-btn" data-chbet="100" type="button">🪙100</button>
+                  <button class="wood-btn ch-bet-btn" data-chbet="250" type="button">🪙250</button>
+                </div>
+              </div>
+            </div>
+            <div class="welcome-actions">
+              <button id="btn-random-name" class="wood-btn" type="button">🎲 <span data-i18n="randomName">Random</span></button>
+              <button id="btn-start-play" class="wood-btn wood-btn--primary" type="button">🍉 <span data-i18n="startPlay">Play</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Summary Modal (Revive + x2 Coins + Random Rivals + Play Again) -->
+      <div id="gameover-modal" class="modal-backdrop" style="display:none">
+        <div class="wood-card modal-card">
+          <div class="wood-card__inner modal-inner modal-center">
+            <div class="go-header-row">
+              <div class="modal-title modal-title--lg" data-i18n="gameOver">GAME OVER</div>
+              <span id="go-top-badge" class="badge badge--amber">Top 20%</span>
+            </div>
+
+            <div class="go-top-summary">
+              <div id="go-fruit-icon" class="go-fruit-icon"></div>
+              <div class="go-stats">
+                <div class="go-stat">
+                  <span class="card-kicker" data-i18n="score">SCORE</span>
+                  <span id="go-score" class="go-num">0</span>
+                </div>
+                <div class="go-stat">
+                  <span class="card-kicker" data-i18n="best">BEST</span>
+                  <span id="go-best" class="go-num">0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="go-meta-line">
+              <span><span data-i18n="highestFruit">Highest</span>: <strong id="go-fruit-name">Blueberry</strong></span>
+              <span class="badge badge--amber">🪙 +<strong id="go-coins">5</strong></span>
+            </div>
+
+            <div class="compare-box">
+              <div class="compare-head">
+                <span class="card-kicker" data-i18n="rivalCompare">RANDOM RIVALS</span>
+                <span id="go-rival-hint" class="badge badge--green">#1</span>
+              </div>
+              <div id="go-compare-list" class="compare-list"></div>
+            </div>
+
+            <div class="go-reward-row">
+              <button id="btn-revive" class="wood-btn wood-btn--revive" type="button">❤️ <span data-i18n="reviveAd">Revive</span></button>
+              <button id="btn-double-coins" class="wood-btn wood-btn--primary" type="button">✨ <span data-i18n="doubleCoinsAd">x2 Coins</span></button>
+            </div>
+
+            <button id="btn-play-again" class="wood-btn wood-btn--lg" type="button">
+              🍉 <span data-i18n="playAgain">Play Again</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.elShell = root.querySelector('#game-shell') as HTMLElement;
+    this.elToast = root.querySelector('#toast-banner') as HTMLElement;
+    this.bgCanvas = root.querySelector('#bg-canvas') as HTMLCanvasElement;
+    this.gameCanvas = root.querySelector('#game-canvas') as HTMLCanvasElement;
+    this.elScore = root.querySelector('#val-score') as HTMLElement;
+    this.elBest = root.querySelector('#val-best') as HTMLElement;
+    this.elCoins = root.querySelector('#val-coins') as HTMLElement;
+    this.elComboBadge = root.querySelector('#combo-badge') as HTMLElement;
+    this.elNext1 = root.querySelector('#next-preview-1') as HTMLElement;
+    this.elNext1Name = root.querySelector('#next-name-1') as HTMLElement;
+    this.elNext2 = root.querySelector('#next-preview-2') as HTMLElement;
+    this.elFeverFill = root.querySelector('#fever-fill') as HTMLElement;
+    this.elFeverLabel = root.querySelector('#fever-label') as HTMLElement;
+    this.elFeverCard = root.querySelector('#fever-card') as HTMLElement;
+    this.elBtnShake = root.querySelector('#btn-shake') as HTMLButtonElement;
+    this.elShakeCost = root.querySelector('#shake-cost') as HTMLElement;
+    this.elBtnBomb = root.querySelector('#btn-bomb') as HTMLButtonElement;
+    this.elBombCost = root.querySelector('#bomb-cost') as HTMLElement;
+    this.elBtnUpgrade = root.querySelector('#btn-upgrade') as HTMLButtonElement;
+    this.elUpgradeCost = root.querySelector('#upgrade-cost') as HTMLElement;
+    this.elBtnWild = root.querySelector('#btn-wild') as HTMLButtonElement;
+    this.elWildCost = root.querySelector('#wild-cost') as HTMLElement;
+    this.elBtnFreeze = root.querySelector('#btn-freeze') as HTMLButtonElement;
+    this.elFreezeCost = root.querySelector('#freeze-cost') as HTMLElement;
+    this.elFloatingGift = root.querySelector('#btn-floating-gift') as HTMLButtonElement;
+    this.elModeHudPill = root.querySelector('#mode-hud-pill') as HTMLElement;
+    this.elEvoItems = Array.from(root.querySelectorAll('.evo-item'));
+
+    this.avatarId = this.loadAvatarId();
+    this.elWelcomeModal = root.querySelector('#welcome-modal') as HTMLElement;
+    this.inWelcomeName = root.querySelector('#in-welcome-name') as HTMLInputElement;
+    this.elWelcomeAvatar = root.querySelector('#welcome-avatar-badge') as HTMLElement;
+    this.elSettingsAvatar = root.querySelector('#settings-avatar-badge') as HTMLElement;
+    this.elHudAvatar = root.querySelector('#hud-avatar-btn') as HTMLElement;
+    this.elAvatarModal = root.querySelector('#avatar-modal') as HTMLElement;
+    this.elAvatarGrid = root.querySelector('#avatar-grid') as HTMLElement;
+    this.elPlayerBadge = root.querySelector('#player-name-badge') as HTMLElement;
+    this.syncAvatarVisuals();
+    this.elSettingsModal = root.querySelector('#settings-modal') as HTMLElement;
+    this.inSettingsName = root.querySelector('#in-settings-name') as HTMLInputElement;
+    this.metaCallbacks = callbacks;
+    this.elHistoryModal = root.querySelector('#history-modal') as HTMLElement;
+    this.elHistoryList = root.querySelector('#history-list') as HTMLElement;
+    this.elMetaModal = root.querySelector('#meta-modal') as HTMLElement;
+    this.elMetaBody = root.querySelector('#meta-body') as HTMLElement;
+    this.elGameOverModal = root.querySelector('#gameover-modal') as HTMLElement;
+    this.elGoScore = root.querySelector('#go-score') as HTMLElement;
+    this.elGoBest = root.querySelector('#go-best') as HTMLElement;
+    this.elGoCoins = root.querySelector('#go-coins') as HTMLElement;
+    this.elGoFruitIcon = root.querySelector('#go-fruit-icon') as HTMLElement;
+    this.elGoFruitName = root.querySelector('#go-fruit-name') as HTMLElement;
+    this.elGoTopBadge = root.querySelector('#go-top-badge') as HTMLElement;
+    this.elGoRivalHint = root.querySelector('#go-rival-hint') as HTMLElement;
+    this.elGoCompareList = root.querySelector('#go-compare-list') as HTMLElement;
+    this.elBtnRevive = root.querySelector('#btn-revive') as HTMLButtonElement;
+    this.elBtnDoubleCoins = root.querySelector('#btn-double-coins') as HTMLButtonElement;
+
+    this.inSfxToggle = root.querySelector('#in-sfx') as HTMLInputElement;
+    this.inBgmToggle = root.querySelector('#in-bgm') as HTMLInputElement;
+    this.inSfxVol = root.querySelector('#in-sfx-vol') as HTMLInputElement;
+    this.inBgmVol = root.querySelector('#in-bgm-vol') as HTMLInputElement;
+    this.inNumbers = root.querySelector('#in-numbers') as HTMLInputElement;
+    this.inAimGuide = root.querySelector('#in-aim-guide') as HTMLInputElement;
+    this.inReduceShake = root.querySelector('#in-reduce-shake') as HTMLInputElement;
+    this.inLeftHanded = root.querySelector('#in-left-handed') as HTMLInputElement;
+    this.inMagnet = root.querySelector('#in-magnet') as HTMLInputElement;
+    this.qualityButtons = Array.from(root.querySelectorAll('.q-btn'));
+    this.langButtons = Array.from(root.querySelectorAll('.lang-btn'));
+
+    const commitWelcomeName = () => {
+      callbacks.onUiClick();
+      callbacks.onSetPlayerName(this.inWelcomeName.value);
+      this.elWelcomeModal.style.display = 'none';
+      if (this.exitedToMenu || this.selectedGameMode !== 'classic') {
+        this.exitedToMenu = false;
+        callbacks.onSelectGameMode(this.selectedGameMode, this.selectedChallengeCfg);
+      }
+      callbacks.onCloseSettings();
+    };
+    root.querySelector('#btn-random-name')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      this.inWelcomeName.value = generateRandomPlayerName();
+    });
+    const selectAvatar = (id: string) => {
+      this.avatarId = id;
+      try {
+        localStorage.setItem(AVATAR_KEY, this.avatarId);
+      } catch {
+        // ignore
+      }
+      this.syncAvatarVisuals(this.latestSnap?.metaShop.activeAvatarFrame ?? 'none');
+      this.lastPlayerName = '';
+    };
+    const randomizeAvatar = () => {
+      callbacks.onUiClick();
+      const others = AVATARS.filter((a) => a.id !== this.avatarId);
+      const pick = others[Math.floor(Math.random() * others.length)] ?? AVATARS[0];
+      selectAvatar(pick.id);
+    };
+    const openAvatarModal = () => {
+      callbacks.onUiClick();
+      this.elAvatarGrid.innerHTML = AVATARS.map(
+        (a) =>
+          `<button class="avatar-cell ${a.id === this.avatarId ? 'is-selected' : ''}" data-avid="${a.id}" style="background:${a.bg};border-color:${a.ring}" type="button">${a.icon}</button>`,
+      ).join('');
+      this.elAvatarGrid.querySelectorAll<HTMLButtonElement>('[data-avid]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          callbacks.onUiClick();
+          selectAvatar(btn.dataset.avid!);
+          this.elAvatarGrid.querySelectorAll('.avatar-cell').forEach((c) => c.classList.toggle('is-selected', c === btn));
+        });
+      });
+      this.elAvatarModal.style.display = 'flex';
+      callbacks.onOpenSettings();
+    };
+    const closeAvatarModal = () => {
+      callbacks.onUiClick();
+      this.elAvatarModal.style.display = 'none';
+      callbacks.onCloseSettings();
+    };
+    root.querySelector('#btn-random-avatar')?.addEventListener('click', openAvatarModal);
+    this.elWelcomeAvatar.addEventListener('click', openAvatarModal);
+    this.elSettingsAvatar.addEventListener('click', openAvatarModal);
+    this.elHudAvatar.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openAvatarModal();
+    });
+    root.querySelector('#btn-avatar-random')?.addEventListener('click', () => {
+      randomizeAvatar();
+      this.elAvatarGrid.querySelectorAll<HTMLButtonElement>('[data-avid]').forEach((c) =>
+        c.classList.toggle('is-selected', c.dataset.avid === this.avatarId),
+      );
+    });
+    root.querySelector('#btn-close-avatar')?.addEventListener('click', closeAvatarModal);
+    root.querySelector('#btn-done-avatar')?.addEventListener('click', closeAvatarModal);
+    this.elAvatarModal.addEventListener('click', (e) => {
+      if (e.target === this.elAvatarModal) closeAvatarModal();
+    });
+    const modeOfflineBtn = root.querySelector('#btn-mode-offline') as HTMLButtonElement | null;
+    const modeOnlineBtn = root.querySelector('#btn-mode-online') as HTMLButtonElement | null;
+    const modeNoteEl = root.querySelector('#welcome-mode-note') as HTMLElement | null;
+    modeOfflineBtn?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      modeOfflineBtn.classList.add('is-active');
+      modeOnlineBtn?.classList.remove('is-active');
+      if (modeNoteEl) modeNoteEl.style.display = 'none';
+    });
+    modeOnlineBtn?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      if (modeNoteEl) modeNoteEl.style.display = 'block';
+    });
+    const submodeBtns = Array.from(root.querySelectorAll('.submode-btn')) as HTMLButtonElement[];
+    const chBox = root.querySelector('#challenge-config-box') as HTMLElement | null;
+    const chKindBtns = Array.from(root.querySelectorAll('.ch-kind-btn')) as HTMLButtonElement[];
+    const chValRow = root.querySelector('#challenge-val-row') as HTMLElement | null;
+
+    const bindChVals = () => {
+      if (!chValRow) return;
+      const vals = this.selectedChallengeCfg.kind === 'time' ? [45, 60, 90] : [1500, 3000, 5000];
+      const suffix = this.selectedChallengeCfg.kind === 'time' ? 's' : 'đ';
+      if (!vals.includes(this.selectedChallengeCfg.value)) {
+        this.selectedChallengeCfg = { ...this.selectedChallengeCfg, value: vals[1]! };
+      }
+      chValRow.innerHTML = vals
+        .map(
+          (v) =>
+            `<button class="wood-btn ch-val-btn ${v === this.selectedChallengeCfg.value ? 'is-active' : ''}" data-chval="${v}" type="button">${v.toLocaleString()}${suffix}</button>`,
+        )
+        .join('');
+      chValRow.querySelectorAll<HTMLButtonElement>('.ch-val-btn').forEach((vb) => {
+        vb.addEventListener('click', () => {
+          callbacks.onUiClick();
+          this.selectedChallengeCfg = {
+            ...this.selectedChallengeCfg,
+            value: Number(vb.dataset.chval) || vals[1]!,
+          };
+          bindChVals();
+        });
+      });
+    };
+
+    const chBetBtns = Array.from(root.querySelectorAll('.ch-bet-btn')) as HTMLButtonElement[];
+    chBetBtns.forEach((bb) => {
+      bb.addEventListener('click', () => {
+        callbacks.onUiClick();
+        this.selectedChallengeCfg = {
+          ...this.selectedChallengeCfg,
+          betCoins: Number(bb.dataset.chbet) || 0,
+        };
+        chBetBtns.forEach((b) => b.classList.toggle('is-active', b === bb));
+      });
+    });
+
+    chKindBtns.forEach((kb) => {
+      kb.addEventListener('click', () => {
+        callbacks.onUiClick();
+        const kind = (kb.dataset.chkind as 'time' | 'target') || 'time';
+        this.selectedChallengeCfg = { ...this.selectedChallengeCfg, kind, value: kind === 'time' ? 60 : 3000 };
+        chKindBtns.forEach((b) => b.classList.toggle('is-active', b === kb));
+        bindChVals();
+      });
+    });
+    bindChVals();
+
+    submodeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onUiClick();
+        const mode = (btn.dataset.submode as GameMode) || 'classic';
+        this.selectedGameMode = mode;
+        submodeBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+        if (chBox) chBox.style.display = mode === 'challenge' ? 'flex' : 'none';
+      });
+    });
+    root.querySelector('#btn-start-play')?.addEventListener('click', commitWelcomeName);
+    this.inWelcomeName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitWelcomeName();
+      }
+    });
+
+    this.inSettingsName.addEventListener('change', () => {
+      callbacks.onSetPlayerName(this.inSettingsName.value);
+    });
+
+    this.elBtnShake.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onUseShake();
+    });
+    this.elBtnBomb.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onUseBomb();
+    });
+    this.elBtnUpgrade.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onUseUpgrade();
+    });
+    this.elBtnWild.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onUseWild();
+    });
+    this.elBtnFreeze.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onUseFreeze();
+    });
+    this.elFloatingGift.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onClaimFloatingGift();
+    });
+    this.elBtnRevive.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onUseRevive();
+    });
+    this.elBtnDoubleCoins.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onUseDoubleCoins();
+    });
+
+    root.querySelector('#btn-restart')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onRestart();
+    });
+    root.querySelector('#btn-play-again')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onPlayAgainAfterGameOver();
+    });
+
+    const openHistory = () => {
+      callbacks.onUiClick();
+      this.renderHistoryList();
+      this.elHistoryModal.style.display = 'flex';
+      callbacks.onOpenSettings();
+    };
+    const closeHistory = () => {
+      callbacks.onUiClick();
+      this.elHistoryModal.style.display = 'none';
+      callbacks.onCloseSettings();
+    };
+    root.querySelector('#btn-history')?.addEventListener('click', openHistory);
+    root.querySelector('#btn-score-card')?.addEventListener('click', openHistory);
+    root.querySelector('#btn-close-history')?.addEventListener('click', closeHistory);
+    root.querySelector('#btn-done-history')?.addEventListener('click', closeHistory);
+    this.elHistoryModal.addEventListener('click', (e) => {
+      if (e.target === this.elHistoryModal) closeHistory();
+    });
+
+    const openMeta = () => {
+      callbacks.onUiClick();
+      this.renderMetaBody();
+      this.elMetaModal.style.display = 'flex';
+      callbacks.onOpenSettings();
+    };
+    const closeMeta = () => {
+      callbacks.onUiClick();
+      this.elMetaModal.style.display = 'none';
+      callbacks.onCloseSettings();
+    };
+    const metaTabBtns = Array.from(root.querySelectorAll('.meta-tab-btn')) as HTMLButtonElement[];
+    const setMetaTab = (tab: 'shop' | 'missions' | 'book' | 'guide') => {
+      this.activeMetaTab = tab;
+      metaTabBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.metatab === tab));
+    };
+    root.querySelector('#btn-meta')?.addEventListener('click', () => {
+      if (this.activeMetaTab === 'guide') setMetaTab('shop');
+      openMeta();
+    });
+    root.querySelector('#btn-share')?.addEventListener('click', async () => {
+      callbacks.onUiClick();
+      const shareUrl = window.location.href;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        this.elToast.textContent = '🔗 Đã copy link chia sẻ game!';
+        this.elToast.style.display = 'block';
+        window.setTimeout(() => {
+          this.elToast.style.display = 'none';
+        }, 2200);
+      } catch {
+        window.prompt('Copy link chia sẻ game:', shareUrl);
+      }
+    });
+    root.querySelector('#btn-help')?.addEventListener('click', () => {
+      setMetaTab('guide');
+      openMeta();
+    });
+    root.querySelector('#btn-close-meta')?.addEventListener('click', closeMeta);
+    this.elMetaModal.addEventListener('click', (e) => {
+      if (e.target === this.elMetaModal) closeMeta();
+    });
+    metaTabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onUiClick();
+        setMetaTab((btn.dataset.metatab as 'shop' | 'missions' | 'book' | 'guide') || 'shop');
+        this.renderMetaBody();
+      });
+    });
+
+    root.querySelector('#btn-settings')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      this.elSettingsModal.style.display = 'flex';
+      callbacks.onOpenSettings();
+    });
+    const closeSettings = () => {
+      callbacks.onUiClick();
+      this.elSettingsModal.style.display = 'none';
+      callbacks.onCloseSettings();
+    };
+    root.querySelector('#btn-close-settings')?.addEventListener('click', closeSettings);
+    root.querySelector('#btn-done-settings')?.addEventListener('click', closeSettings);
+    root.querySelector('#btn-exit-to-menu')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      this.exitedToMenu = true;
+      this.elSettingsModal.style.display = 'none';
+      this.openWelcomeModal();
+    });
+    this.elSettingsModal.addEventListener('click', (e) => {
+      if (e.target === this.elSettingsModal) closeSettings();
+    });
+
+    this.inSfxToggle.addEventListener('change', () =>
+      callbacks.onUpdateSettings({ sfxEnabled: this.inSfxToggle.checked }),
+    );
+    this.inBgmToggle.addEventListener('change', () =>
+      callbacks.onUpdateSettings({ bgmEnabled: this.inBgmToggle.checked }),
+    );
+    this.inSfxVol.addEventListener('input', () =>
+      callbacks.onUpdateSettings({ sfxVolume: Number(this.inSfxVol.value) }),
+    );
+    this.inBgmVol.addEventListener('input', () =>
+      callbacks.onUpdateSettings({ bgmVolume: Number(this.inBgmVol.value) }),
+    );
+    this.inNumbers.addEventListener('change', () =>
+      callbacks.onUpdateSettings({ showTierNumbers: this.inNumbers.checked }),
+    );
+    this.inAimGuide.addEventListener('change', () =>
+      callbacks.onUpdateSettings({ showAimGuide: this.inAimGuide.checked }),
+    );
+    this.inReduceShake.addEventListener('change', () =>
+      callbacks.onUpdateSettings({ reduceShake: this.inReduceShake.checked }),
+    );
+    this.inLeftHanded.addEventListener('change', () =>
+      callbacks.onUpdateSettings({ leftHanded: this.inLeftHanded.checked }),
+    );
+    this.inMagnet.addEventListener('change', () =>
+      callbacks.onUpdateSettings({ magnetEnabled: this.inMagnet.checked }),
+    );
+
+    for (const btn of this.qualityButtons) {
+      btn.addEventListener('click', () => {
+        callbacks.onUiClick();
+        callbacks.onUpdateSettings({ quality: btn.dataset.q as QualityLevel });
+      });
+    }
+
+    for (const btn of this.langButtons) {
+      btn.addEventListener('click', () => {
+        callbacks.onUiClick();
+        callbacks.onUpdateSettings({ language: btn.dataset.lang as LanguageCode });
+      });
+    }
+  }
+
+  public applyLanguage(lang: LanguageCode): void {
+    this.latestLang = lang;
+    document.documentElement.lang = lang;
+    const str = getStrings(lang);
+
+    const nodes = this.root.querySelectorAll<HTMLElement>('[data-i18n]');
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i]!;
+      const key = el.dataset.i18n as keyof typeof str;
+      const val = str[key];
+      if (typeof val === 'string') {
+        el.textContent = val;
+      }
+    }
+
+    this.inWelcomeName.placeholder = str.welcomePlaceholder;
+    this.inSettingsName.placeholder = str.playerName;
+    if (this.lastNextTier > 0) {
+      this.elNext1Name.textContent = getFruitName(lang, this.lastNextTier);
+    }
+  }
+
+  public openWelcomeModal(): void {
+    this.inWelcomeName.value = '';
+    this.elWelcomeModal.style.display = 'flex';
+    window.setTimeout(() => this.inWelcomeName.focus(), 60);
+  }
+
+  public syncSettingsInputs(s: Readonly<UserSettings>, playerName?: string): void {
+    if (typeof playerName === 'string') {
+      this.inSettingsName.value = playerName;
+    }
+    this.inSfxToggle.checked = s.sfxEnabled;
+    this.inBgmToggle.checked = s.bgmEnabled;
+    this.inSfxVol.value = String(s.sfxVolume);
+    this.inBgmVol.value = String(s.bgmVolume);
+    this.inNumbers.checked = s.showTierNumbers;
+    this.inAimGuide.checked = s.showAimGuide !== false;
+    this.inReduceShake.checked = s.reduceShake;
+    this.inLeftHanded.checked = s.leftHanded;
+    this.inMagnet.checked = s.magnetEnabled;
+    for (const btn of this.qualityButtons) {
+      btn.classList.toggle('wood-btn--primary', btn.dataset.q === s.quality);
+    }
+    for (const btn of this.langButtons) {
+      btn.classList.toggle('wood-btn--primary', btn.dataset.lang === s.language);
+    }
+  }
+
+  private renderAtlasOrb(el: HTMLElement, tier: number): void {
+    el.setAttribute('style', atlasIconStyle(tier));
+  }
+
+  private loadAvatarId(): string {
+    try {
+      const saved = localStorage.getItem(AVATAR_KEY);
+      if (saved && AVATARS.some((a) => a.id === saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return AVATARS[Math.floor(Math.random() * AVATARS.length)]!.id;
+  }
+
+  private getAvatar() {
+    return AVATARS.find((a) => a.id === this.avatarId) ?? AVATARS[0];
+  }
+
+  private syncAvatarVisuals(frameId: AvatarFrameId = 'none'): void {
+    const av = this.getAvatar();
+    const frameClasses = ['avatar-frame--none', 'avatar-frame--gold', 'avatar-frame--cyan', 'avatar-frame--crimson', 'avatar-frame--rainbow'];
+    [this.elWelcomeAvatar, this.elSettingsAvatar, this.elHudAvatar].forEach((el) => {
+      el.textContent = av.icon;
+      el.style.background = av.bg;
+      el.style.borderColor = av.ring;
+      el.classList.remove(...frameClasses);
+      el.classList.add(`avatar-frame--${frameId}`);
+    });
+  }
+
+  private renderMetaBody(): void {
+    const snap = this.latestSnap;
+    if (!snap) return;
+    const ms = snap.metaShop;
+
+    if (this.activeMetaTab === 'shop') {
+      const themesHtml = FRUIT_THEMES.map((t) => {
+        const unlocked = ms.unlockedThemes.includes(t.id);
+        const active = ms.activeTheme === t.id;
+        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `🪙${t.price}`;
+        return `<div class="meta-row">
+          <div class="meta-row-info">
+            <span class="meta-row-title">${t.icon} ${t.name}</span>
+            <span class="meta-row-sub">${unlocked ? 'Đã sở hữu' : 'Skin trái cây'}</span>
+          </div>
+          <button class="wood-btn ${active ? 'is-active' : 'wood-btn--primary'}" data-theme-id="${t.id}" ${active ? 'disabled' : ''} type="button">${btnLabel}</button>
+        </div>`;
+      }).join('');
+
+      const framesHtml = JAR_FRAMES.map((f) => {
+        const unlocked = ms.unlockedFrames.includes(f.id);
+        const active = ms.activeFrame === f.id;
+        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `🪙${f.price}`;
+        return `<div class="meta-row">
+          <div class="meta-row-info">
+            <span class="meta-row-title">${f.icon} ${f.name}</span>
+            <span class="meta-row-sub">${unlocked ? 'Đã sở hữu' : 'Khung hũ'}</span>
+          </div>
+          <button class="wood-btn ${active ? 'is-active' : 'wood-btn--primary'}" data-frame-id="${f.id}" ${active ? 'disabled' : ''} type="button">${btnLabel}</button>
+        </div>`;
+      }).join('');
+
+      const avatarFramesHtml = AVATAR_FRAMES.map((af) => {
+        const unlocked = ms.unlockedAvatarFrames.includes(af.id);
+        const active = ms.activeAvatarFrame === af.id;
+        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `🪙${af.price}`;
+        return `<div class="meta-row">
+          <div class="meta-row-info">
+            <span class="meta-row-title">${af.icon} ${af.name}</span>
+            <span class="meta-row-sub">${unlocked ? 'Đã sở hữu' : 'Viền phát sáng'}</span>
+          </div>
+          <button class="wood-btn ${active ? 'is-active' : 'wood-btn--primary'}" data-avframe-id="${af.id}" ${active ? 'disabled' : ''} type="button">${btnLabel}</button>
+        </div>`;
+      }).join('');
+
+      this.elMetaBody.innerHTML = `
+        <div class="meta-section-title">✨ Viền Avatar Phát Sáng (Xu: 🪙${snap.coins})</div>
+        <div class="meta-list">${avatarFramesHtml}</div>
+        <div class="meta-section-title">🎨 Theme Trái Cây</div>
+        <div class="meta-list">${themesHtml}</div>
+        <div class="meta-section-title">🖼️ Khung Hũ</div>
+        <div class="meta-list">${framesHtml}</div>
+      `;
+      this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-avframe-id]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.metaCallbacks.onUiClick();
+          this.metaCallbacks.onSelectAvatarFrame(b.dataset.avframeId as AvatarFrameId);
+        });
+      });
+      this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-theme-id]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.metaCallbacks.onUiClick();
+          this.metaCallbacks.onSelectTheme(b.dataset.themeId as FruitThemeId);
+        });
+      });
+      this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-frame-id]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.metaCallbacks.onUiClick();
+          this.metaCallbacks.onSelectFrame(b.dataset.frameId as JarFrameId);
+        });
+      });
+      return;
+    }
+
+    if (this.activeMetaTab === 'missions') {
+      const streakReward = ms.streakDays >= 7 ? 150 : 30;
+      const missionsHtml = ms.missions.map((m) => {
+        const ready = !m.claimed && m.progress >= m.target;
+        const label = m.claimed ? 'Đã nhận' : ready ? `Nhận +${m.reward} Xu` : `${m.progress}/${m.target}`;
+        return `<div class="meta-row">
+          <div class="meta-row-info">
+            <span class="meta-row-title">${m.title}</span>
+            <span class="meta-row-sub">Thưởng: 🪙${m.reward} Xu</span>
+          </div>
+          <button class="wood-btn ${ready ? 'wood-btn--primary' : ''}" data-mission-id="${m.id}" ${!ready ? 'disabled' : ''} type="button">${label}</button>
+        </div>`;
+      }).join('');
+
+      this.elMetaBody.innerHTML = `
+        <div class="meta-section-title">🔥 Điểm Danh Hàng Ngày (Ngày ${ms.streakDays}/7)</div>
+        <div class="meta-row">
+          <div class="meta-row-info">
+            <span class="meta-row-title">Chuỗi ${ms.streakDays} ngày</span>
+            <span class="meta-row-sub">Ngày 7 nhận 🪙150 Xu!</span>
+          </div>
+          <button id="btn-claim-streak" class="wood-btn ${!ms.streakClaimedToday ? 'wood-btn--primary' : ''}" ${ms.streakClaimedToday ? 'disabled' : ''} type="button">
+            ${ms.streakClaimedToday ? 'Đã nhận' : `Nhận +${streakReward} Xu`}
+          </button>
+        </div>
+        <div class="meta-section-title">🎯 Nhiệm Vụ Hôm Nay</div>
+        <div class="meta-list">${missionsHtml}</div>
+      `;
+      this.elMetaBody.querySelector('#btn-claim-streak')?.addEventListener('click', () => {
+        this.metaCallbacks.onUiClick();
+        this.metaCallbacks.onClaimStreak();
+      });
+      this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-mission-id]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.metaCallbacks.onUiClick();
+          this.metaCallbacks.onClaimMission(b.dataset.missionId as DailyMission['id']);
+        });
+      });
+      return;
+    }
+
+    if (this.activeMetaTab === 'guide') {
+      this.elMetaBody.innerHTML = `
+        <div class="meta-section-title">🎮 Cách Chơi Nhanh</div>
+        <div class="meta-list">
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">Thả &amp; Ghép Trái Cây</span>
+            <span class="meta-row-sub">Di chuyển chuột/ngón tay để canh, thả để 2 quả giống nhau chạm nhau và hợp thành cấp cao hơn (đích: Dưa Hấu Mega!).</span>
+          </div></div>
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">🔥 Fever Mode &amp; Combo</span>
+            <span class="meta-row-sub">Ghép liên tiếp trong 1.5s để tăng Combo tới x8. Đầy thanh Fever sẽ kích hoạt x2 điểm trong 10s + tặng 1 Cầu Vồng!</span>
+          </div></div>
+        </div>
+        <div class="meta-section-title">🧰 Item Hỗ Trợ Lúc Khó Khăn</div>
+        <div class="meta-list">
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">🫨 Rung hũ (Free lượt đầu / 🪙60)</span>
+            <span class="meta-row-sub">Lắc mạnh hũ để các quả đang kẹt va vào nhau và tự ghép.</span>
+          </div></div>
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">❄️ Đóng băng vạch đỏ (🪙70)</span>
+            <span class="meta-row-sub">Tạm dừng đếm ngược thua cuộc ở vạch đỏ trong 12 giây để kịp giải cứu hũ.</span>
+          </div></div>
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">⬆️ Nâng cấp quả (🪙80)</span>
+            <span class="meta-row-sub">Nâng thẳng quả lớn nhất (dưới cấp 11) lên +1 cấp ngay lập tức.</span>
+          </div></div>
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">💣 Bom dọn nhỏ (🪙100)</span>
+            <span class="meta-row-sub">Phá hủy tối đa 5 quả nhỏ (cấp 1–3) đang nằm chật hũ.</span>
+          </div></div>
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">🌈 Cầu Vồng Wild Orb (🪙120)</span>
+            <span class="meta-row-sub">Biến quả trên tay thành Wild Orb: rơi xuống chạm quả nào (&lt; cấp 11) cũng ghép ngay!</span>
+          </div></div>
+        </div>
+      `;
+      return;
+    }
+
+    // Discovery Book (11 tiers)
+    const discovered = new Set(snap.discoveredTiers);
+    const cardsHtml = TIERS.map((t) => {
+      const unlocked = t.tier <= 5 || discovered.has(t.tier);
+      const name = getFruitName(this.latestLang, t.tier);
+      return `<div class="book-card ${unlocked ? '' : 'is-locked'}">
+        <span class="evo-sprite" style="width:32px;height:32px;display:inline-block;${atlasIconStyle(t.tier)}"></span>
+        <div class="meta-row-title">${t.tier}. ${unlocked ? name : '???'}</div>
+        <div class="meta-row-sub">+${t.mergeScore} điểm</div>
+      </div>`;
+    }).join('');
+    this.elMetaBody.innerHTML = `<div class="book-grid">${cardsHtml}</div>`;
+  }
+
+  private renderHistoryList(): void {
+    const str = getStrings(this.latestLang);
+    if (this.latestHistory.length === 0) {
+      this.elHistoryList.innerHTML = `<div class="history-empty">${str.historyEmpty}</div>`;
+      return;
+    }
+
+    this.elHistoryList.innerHTML = this.latestHistory
+      .map((entry, idx) => {
+        const fruitName = getFruitName(this.latestLang, entry.highestTier);
+        const d = new Date(entry.timestamp);
+        const dateStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        const rankClass = idx === 0 ? 'badge--amber' : idx === 1 ? 'badge--green' : '';
+        return `
+          <div class="history-item">
+            <span class="badge ${rankClass}">#${idx + 1}</span>
+            <span class="history-fruit" style="${atlasIconStyle(entry.highestTier)}" title="${fruitName}"></span>
+            <div class="history-meta">
+              <strong class="history-score">${entry.score.toLocaleString('en-US')}</strong>
+              <span class="history-sub">${fruitName} • ${dateStr}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  private renderMatchComparison(comp: MatchComparisonResult): void {
+    const str = getStrings(this.latestLang);
+    this.elGoTopBadge.textContent = str.topPercent(comp.topPercent);
+    if (comp.nextRivalName) {
+      this.elGoRivalHint.textContent = str.pointsToBeat(
+        comp.pointsToNextRival.toLocaleString('en-US'),
+        comp.nextRivalName,
+      );
+      this.elGoRivalHint.className = 'badge badge--amber';
+    } else {
+      this.elGoRivalHint.textContent = `👑 ${str.rankTop1}`;
+      this.elGoRivalHint.className = 'badge badge--green';
+    }
+
+    this.elGoCompareList.innerHTML = comp.rows
+      .map((r) => {
+        const rankCls = r.rank === 1 ? 'badge--amber' : r.isPlayer ? 'badge--green' : '';
+        return `
+          <div class="compare-row ${r.isPlayer ? 'compare-row--me' : ''}">
+            <span class="badge ${rankCls}">#${r.rank}</span>
+            <span class="compare-fruit" style="${atlasIconStyle(r.highestTier)}"></span>
+            <span class="compare-name">${r.name}${r.isPlayer ? str.youSuffix : ''}</span>
+            <strong class="compare-score">${r.score.toLocaleString('en-US')}</strong>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  public update(snap: HudSnapshot): void {
+    this.latestSnap = snap;
+    if (this.elMetaModal.style.display === 'flex') {
+      this.renderMetaBody();
+    }
+    this.latestHistory = snap.scoreHistory;
+
+    if (snap.settings.language !== this.lastLang) {
+      this.lastLang = snap.settings.language;
+      this.applyLanguage(snap.settings.language);
+    }
+
+    const str = getStrings(this.latestLang);
+
+    if (snap.toastMessage !== this.lastToast) {
+      this.lastToast = snap.toastMessage;
+      if (snap.toastMessage) {
+        this.elToast.textContent = snap.toastMessage;
+        this.elToast.style.display = 'block';
+      } else {
+        this.elToast.style.display = 'none';
+      }
+    }
+
+    if (snap.playerName && snap.playerName !== this.lastPlayerName) {
+      this.elPlayerBadge.textContent = `${this.getAvatar().icon} ${snap.playerName}`;
+      this.lastPlayerName = snap.playerName;
+    }
+
+    if (snap.score !== this.lastScore) {
+      this.elScore.textContent = snap.score.toLocaleString('en-US');
+      if (this.lastScore >= 0 && snap.score > this.lastScore) {
+        this.elScore.classList.remove('score-num--pop');
+        void this.elScore.offsetWidth;
+        this.elScore.classList.add('score-num--pop');
+      }
+      this.lastScore = snap.score;
+    }
+
+    if (snap.bestScore !== this.lastBest) {
+      this.elBest.textContent = snap.bestScore.toLocaleString('en-US');
+      this.lastBest = snap.bestScore;
+    }
+
+    if (snap.coins !== this.lastCoins) {
+      this.elCoins.textContent = snap.coins.toLocaleString('en-US');
+      this.lastCoins = snap.coins;
+    }
+
+    if (snap.comboMultiplier !== this.lastCombo) {
+      if (snap.comboMultiplier > 1) {
+        this.elComboBadge.style.display = 'inline-flex';
+        this.elComboBadge.textContent = `x${snap.comboMultiplier}`;
+      } else {
+        this.elComboBadge.style.display = 'none';
+      }
+      this.lastCombo = snap.comboMultiplier;
+    }
+
+    // Fever bar (cached to skip redundant DOM writes)
+    const feverPct = Math.round(snap.fever.chargePercent);
+    const feverKey = snap.fever.active
+      ? `1_${snap.fever.remainingSec.toFixed(1)}`
+      : `0_${feverPct}`;
+    if (feverKey !== this.lastFeverKey) {
+      this.lastFeverKey = feverKey;
+      this.elFeverFill.style.width = `${feverPct}%`;
+      this.elFeverCard.classList.toggle('fever-card--active', snap.fever.active);
+      if (snap.fever.active) {
+        this.elFeverLabel.textContent = `x2 • ${snap.fever.remainingSec.toFixed(1)}s`;
+        this.elFeverLabel.className = 'badge badge--red';
+      } else {
+        this.elFeverLabel.textContent = `${feverPct}%`;
+        this.elFeverLabel.className = 'badge badge--amber';
+      }
+    }
+
+    // Shake button state (cached to skip redundant DOM writes)
+    const shakeKey = `${snap.shakeCostMode}_${snap.rewardedAvailable}_${this.latestLang}`;
+    if (shakeKey !== this.lastShakeKey) {
+      this.lastShakeKey = shakeKey;
+      if (snap.shakeCostMode === 'free') {
+        this.elShakeCost.textContent = str.free;
+        this.elShakeCost.className = 'badge badge--green';
+        this.elBtnShake.disabled = false;
+      } else if (snap.shakeCostMode === 'coins') {
+        this.elShakeCost.textContent = `💰${snap.powerUps.shakePrice}`;
+        this.elShakeCost.className = 'badge badge--amber';
+        this.elBtnShake.disabled = false;
+      } else {
+        this.elShakeCost.textContent = `🎬${str.watchAd}`;
+        this.elShakeCost.className = 'badge badge--amber';
+        this.elBtnShake.disabled = !snap.rewardedAvailable;
+      }
+    }
+
+    this.elBombCost.textContent = `💰${snap.powerUps.bombPrice}`;
+    this.elBtnBomb.disabled = snap.isGameOver || snap.coins < snap.powerUps.bombPrice;
+
+    this.elUpgradeCost.textContent = `💰${snap.powerUps.upgradePrice}`;
+    this.elBtnUpgrade.disabled = snap.isGameOver || snap.coins < snap.powerUps.upgradePrice;
+
+    this.elFreezeCost.textContent = snap.dangerFreezeSec > 0 ? `${Math.ceil(snap.dangerFreezeSec)}s` : `💰${snap.powerUps.freezePrice}`;
+    this.elBtnFreeze.disabled = snap.isGameOver || snap.dangerFreezeSec > 0 || snap.coins < snap.powerUps.freezePrice;
+
+    this.elWildCost.textContent = snap.currentIsWild ? 'ON' : `💰${snap.powerUps.wildPrice}`;
+    this.elBtnWild.disabled = snap.isGameOver || snap.currentIsWild || snap.coins < snap.powerUps.wildPrice;
+
+    this.elFloatingGift.style.display = snap.floatingGiftVisible && !snap.isGameOver ? 'inline-flex' : 'none';
+
+    this.syncAvatarVisuals(snap.metaShop.activeAvatarFrame);
+    if (snap.dangerFreezeSec > 0) {
+      this.elModeHudPill.textContent = `❄️ Đóng băng ${Math.ceil(snap.dangerFreezeSec)}s`;
+      this.elModeHudPill.style.display = 'inline-block';
+    } else if (snap.gameMode === 'challenge') {
+      const ch = snap.challenge;
+      const condTxt =
+        ch.kind === 'time' ? `⏱️${Math.ceil(ch.timeLeftSec)}s` : `🎯${ch.targetValue.toLocaleString()}`;
+      const betTxt = ch.betCoins > 0 ? ` • 🪙${ch.betCoins}` : '';
+      this.elModeHudPill.textContent = `${condTxt} | ${ch.opponentAvatar} ${ch.opponentName} (${ch.opponentDifficulty}): ${ch.opponentScore.toLocaleString()}${betTxt}`;
+      this.elModeHudPill.style.display = 'inline-block';
+    } else if (snap.gameMode === 'blitz') {
+      const totalSec = Math.ceil(snap.blitzTimeLeftSec);
+      const mins = Math.floor(totalSec / 60);
+      const secs = String(totalSec % 60).padStart(2, '0');
+      this.elModeHudPill.textContent = `⚡ ${mins}:${secs} (x1.5)`;
+      this.elModeHudPill.style.display = 'inline-block';
+    } else if (snap.gameMode === 'daily') {
+      const statusTxt = snap.dailyCompleted ? '✅ Xong' : `Lượt ${snap.dropsUsedInRun}/${snap.dailyMaxDrops}`;
+      this.elModeHudPill.textContent = `📅 ${statusTxt} • Đào`;
+      this.elModeHudPill.style.display = 'inline-block';
+    } else {
+      this.elModeHudPill.style.display = 'none';
+    }
+
+    if (snap.nextTier !== this.lastNextTier) {
+      this.renderAtlasOrb(this.elNext1, snap.nextTier);
+      this.elNext1Name.textContent = getFruitName(this.latestLang, snap.nextTier);
+      this.lastNextTier = snap.nextTier;
+    }
+    if (snap.afterNextTier !== this.lastAfterNextTier) {
+      this.renderAtlasOrb(this.elNext2, snap.afterNextTier);
+      this.lastAfterNextTier = snap.afterNextTier;
+    }
+
+    if (snap.highestTier !== this.lastHighestTier) {
+      for (let i = 0; i < this.elEvoItems.length; i++) {
+        const tierNum = i + 1;
+        this.elEvoItems[i]!.classList.toggle('evo-item--reached', tierNum <= snap.highestTier);
+        this.elEvoItems[i]!.classList.toggle('evo-item--current', tierNum === snap.highestTier);
+      }
+      this.lastHighestTier = snap.highestTier;
+    }
+
+    if (snap.settings.leftHanded !== this.lastLeftHanded) {
+      this.elShell.classList.toggle('game-shell--left-handed', snap.settings.leftHanded);
+      this.lastLeftHanded = snap.settings.leftHanded;
+    }
+
+    // Game Over modal + Revive & x2 Coins dynamic state
+    if (snap.isGameOver) {
+      this.elGoScore.textContent = snap.score.toLocaleString('en-US');
+      this.elGoBest.textContent = snap.bestScore.toLocaleString('en-US');
+      this.elGoCoins.textContent = snap.lastEndGameCoins.toLocaleString('en-US');
+      this.elGoFruitName.textContent = getFruitName(this.latestLang, snap.highestTier);
+      this.elGoFruitIcon.setAttribute('style', atlasIconStyle(snap.highestTier));
+
+      const canRevive = snap.gameMode !== 'blitz' && snap.powerUps.revivesLeft > 0 && snap.rewardedAvailable;
+      this.elBtnRevive.style.display = snap.gameMode !== 'blitz' && snap.powerUps.revivesLeft > 0 ? 'inline-flex' : 'none';
+      this.elBtnRevive.disabled = !canRevive;
+
+      this.elBtnDoubleCoins.disabled = snap.powerUps.endCoinsDoubled || !snap.rewardedAvailable;
+      if (snap.powerUps.endCoinsDoubled) {
+        this.elBtnDoubleCoins.innerHTML = `✅ <span>${str.doubledDone}</span>`;
+      } else {
+        this.elBtnDoubleCoins.innerHTML = `✨ <span>${str.doubleCoinsAd}</span>`;
+      }
+
+      if (!this.lastGameOver) {
+        if (snap.lastMatchComparison) {
+          this.renderMatchComparison(snap.lastMatchComparison);
+        }
+        this.elGameOverModal.style.display = 'flex';
+      }
+    } else if (this.lastGameOver) {
+      this.elGameOverModal.style.display = 'none';
+    }
+    this.lastGameOver = snap.isGameOver;
+  }
+}
