@@ -1164,10 +1164,12 @@ input[type='checkbox'] {
   .game-shell {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr) 220px;
-    grid-template-rows: minmax(0, 1fr);
-    grid-template-areas: 'left center right';
-    align-items: center;
-    gap: 16px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'left center right'
+      'items center right';
+    align-items: start;
+    gap: 10px 16px;
     max-width: 1080px;
     margin: 0 auto;
     height: 100%;
@@ -1184,6 +1186,7 @@ input[type='checkbox'] {
     grid-area: center;
     height: 100%;
     padding: 4px;
+    align-self: stretch;
   }
 
   .jar-wrapper {
@@ -1199,6 +1202,7 @@ input[type='checkbox'] {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    align-self: center;
   }
 
   .evo-ring {
@@ -1208,9 +1212,11 @@ input[type='checkbox'] {
   }
 
   .action-bar--items {
+    grid-area: items;
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 6px;
+    align-self: start;
   }
 
   .action-bar--items .item-btn:first-child {
@@ -1236,26 +1242,26 @@ input[type='checkbox'] {
 
   .game-shell {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 54px;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'left'
-      'center'
-      'right';
-    gap: 8px;
+      'left left'
+      'center items'
+      'right right';
+    gap: 6px;
     width: 100%;
-    max-width: 720px;
-    margin: 0 auto;
+    max-width: 100%;
     height: 100%;
     max-height: 100%;
     min-width: 0;
   }
 
   .game-shell--left-handed {
+    grid-template-columns: 54px minmax(0, 1fr);
     grid-template-areas:
-      'left'
-      'center'
-      'right';
+      'left left'
+      'items center'
+      'right right';
   }
 
   .hud-left {
@@ -1359,20 +1365,29 @@ input[type='checkbox'] {
   }
 
   .action-bar--items {
-    position: fixed;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 10;
+    grid-area: items;
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    width: 52px;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    z-index: 4;
   }
 
-  .game-shell--left-handed .action-bar--items {
-    right: auto;
-    left: 8px;
+  .action-bar--items .item-btn {
+    padding: 3px 2px !important;
+    gap: 1px;
+  }
+
+  .action-bar--items .item-ico {
+    font-size: 13px;
+  }
+
+  .action-bar--items .item-name {
+    font-size: 9px;
   }
 
   .action-bar--utils {

@@ -262,6 +262,30 @@ export class HudOverlay {
           </div>
         </main>
 
+        <!-- Support Items (Left bottom on PC / Right middle column on Mobile) -->
+        <div class="action-bar action-bar--items">
+          <button id="btn-shake" class="wood-btn item-btn wood-btn--primary" type="button" title="Rung hũ">
+            <span class="item-ico">⚡</span><span class="item-name" data-i18n="shake">Rung</span>
+            <span id="shake-cost" class="badge badge--amber">FREE</span>
+          </button>
+          <button id="btn-bomb" class="wood-btn item-btn" type="button" title="Bom dọn quả nhỏ (100 Xu)">
+            <span class="item-ico">💣</span><span class="item-name">Bom</span>
+            <span id="bomb-cost" class="badge badge--amber">💰100</span>
+          </button>
+          <button id="btn-upgrade" class="wood-btn item-btn" type="button" title="Nâng cấp 1 quả lên cấp kế (80 Xu)">
+            <span class="item-ico">⬆️</span><span class="item-name">Nâng</span>
+            <span id="upgrade-cost" class="badge badge--amber">💰80</span>
+          </button>
+          <button id="btn-freeze" class="wood-btn item-btn" type="button" title="Đóng băng vạch đỏ 12 giây (70 Xu)">
+            <span class="item-ico">❄️</span><span class="item-name">Băng</span>
+            <span id="freeze-cost" class="badge badge--amber">💰70</span>
+          </button>
+          <button id="btn-wild" class="wood-btn item-btn" type="button" title="Đổi quả trên tay thành Cầu Vồng Wild Orb (120 Xu)">
+            <span class="item-ico">🌈</span><span class="item-name">Wild</span>
+            <span id="wild-cost" class="badge badge--amber">💰120</span>
+          </button>
+        </div>
+
         <!-- Right column on PC / Bottom bar on Mobile -->
         <aside class="hud-right">
           <div class="wood-card evo-card">
@@ -271,28 +295,6 @@ export class HudOverlay {
             </div>
           </div>
 
-          <div class="action-bar action-bar--items">
-            <button id="btn-shake" class="wood-btn item-btn wood-btn--primary" type="button" title="Rung hũ">
-              <span class="item-ico">⚡</span><span class="item-name" data-i18n="shake">Rung</span>
-              <span id="shake-cost" class="badge badge--amber">FREE</span>
-            </button>
-            <button id="btn-bomb" class="wood-btn item-btn" type="button" title="Bom dọn quả nhỏ (100 Xu)">
-              <span class="item-ico">💣</span><span class="item-name">Bom</span>
-              <span id="bomb-cost" class="badge badge--amber">💰100</span>
-            </button>
-            <button id="btn-upgrade" class="wood-btn item-btn" type="button" title="Nâng cấp 1 quả lên cấp kế (80 Xu)">
-              <span class="item-ico">⬆️</span><span class="item-name">Nâng</span>
-              <span id="upgrade-cost" class="badge badge--amber">💰80</span>
-            </button>
-            <button id="btn-freeze" class="wood-btn item-btn" type="button" title="Đóng băng vạch đỏ 12 giây (70 Xu)">
-              <span class="item-ico">❄️</span><span class="item-name">Băng</span>
-              <span id="freeze-cost" class="badge badge--amber">💰70</span>
-            </button>
-            <button id="btn-wild" class="wood-btn item-btn" type="button" title="Đổi quả trên tay thành Cầu Vồng Wild Orb (120 Xu)">
-              <span class="item-ico">🌈</span><span class="item-name">Wild</span>
-              <span id="wild-cost" class="badge badge--amber">💰120</span>
-            </button>
-          </div>
           <div class="action-bar action-bar--utils">
             <button id="btn-share" class="wood-btn" type="button" title="Chia sẻ link chơi game">🔗</button>
             <button id="btn-help" class="wood-btn" type="button" title="Hướng dẫn &amp; Công dụng Item">❓</button>
