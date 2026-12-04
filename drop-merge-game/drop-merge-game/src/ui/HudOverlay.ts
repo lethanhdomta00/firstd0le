@@ -296,7 +296,6 @@ export class HudOverlay {
           </div>
 
           <div class="action-bar action-bar--utils">
-            <button id="btn-share" class="wood-btn" type="button" title="Chia sẻ link chơi game">🔗</button>
             <button id="btn-help" class="wood-btn" type="button" title="Hướng dẫn &amp; Công dụng Item">❓</button>
             <button id="btn-meta" class="wood-btn" type="button" title="Cửa hàng, Nhiệm vụ & Sổ tay">🛍️</button>
             <button id="btn-history" class="wood-btn" type="button">🏆<span class="btn-label-sm" data-i18n="topHistory">Top</span></button>
@@ -386,6 +385,22 @@ export class HudOverlay {
               <button id="btn-exit-to-menu" class="wood-btn wood-btn--soft" type="button">
                 🚪 Thoát
               </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Item Detail & Confirm Modal -->
+      <div id="item-confirm-modal" class="modal-backdrop" style="display:none">
+        <div class="wood-card modal-card modal-card--sm">
+          <div class="wood-card__inner modal-inner modal-center">
+            <div id="item-modal-icon" class="item-modal-icon">⚡</div>
+            <h2 id="item-modal-title" class="modal-title">Rung hũ</h2>
+            <p id="item-modal-desc" class="welcome-sub">Lắc mạnh hũ giúp các quả đang kẹt tự ghép.</p>
+            <div id="item-modal-cost" class="badge badge--amber">FREE</div>
+            <div class="modal-actions-row" style="width:100%">
+              <button id="btn-item-confirm" class="wood-btn wood-btn--primary" type="button">Dùng ngay</button>
+              <button id="btn-item-cancel" class="wood-btn" type="button">Đóng</button>
             </div>
           </div>
         </div>
@@ -777,25 +792,100 @@ export class HudOverlay {
       callbacks.onSetPlayerName(this.inSettingsName.value);
     });
 
-    this.elBtnShake.addEventListener('click', () => {
+    const itemModal = root.querySelector('#item-confirm-modal') as HTMLElement;
+    const itemModalIcon = root.querySelector('#item-modal-icon') as HTMLElement;
+    const itemModalTitle = root.querySelector('#item-modal-title') as HTMLElement;
+    const itemModalDesc = root.querySelector('#item-modal-desc') as HTMLElement;
+    const itemModalCost = root.querySelector('#item-modal-cost') as HTMLElement;
+    const btnItemConfirm = root.querySelector('#btn-item-confirm') as HTMLButtonElement;
+    let pendingItemAction: (() => void) | null = null;
+
+    const closeItemModal = () => {
+      itemModal.style.display = 'none';
+      pendingItemAction = null;
+      callbacks.onCloseSettings();
+    };
+    const openItemDetail = (
+      icon: string,
+      title: string,
+      desc: string,
+      costText: string,
+      canUse: boolean,
+      action: () => void,
+    ) => {
       callbacks.onUiClick();
-      callbacks.onUseShake();
+      itemModalIcon.textContent = icon;
+      itemModalTitle.textContent = title;
+      itemModalDesc.textContent = desc;
+      itemModalCost.textContent = `Chi phí: ${costText}`;
+      btnItemConfirm.disabled = !canUse;
+      pendingItemAction = action;
+      itemModal.style.display = 'flex';
+      callbacks.onOpenSettings();
+    };
+    btnItemConfirm.addEventListener('click', () => {
+      callbacks.onUiClick();
+      const act = pendingItemAction;
+      closeItemModal();
+      act?.();
+    });
+    root.querySelector('#btn-item-cancel')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      closeItemModal();
+    });
+    itemModal.addEventListener('click', (e) => {
+      if (e.target === itemModal) closeItemModal();
+    });
+
+    this.elBtnShake.addEventListener('click', () => {
+      openItemDetail(
+        '⚡',
+        'Rung hũ',
+        'Lắc mạnh hũ để các quả đang kẹt va vào nhau và tự ghép.',
+        this.elShakeCost.textContent || 'FREE',
+        !this.elBtnShake.disabled,
+        () => callbacks.onUseShake(),
+      );
     });
     this.elBtnBomb.addEventListener('click', () => {
-      callbacks.onUiClick();
-      callbacks.onUseBomb();
+      openItemDetail(
+        '💣',
+        'Bom dọn nhỏ',
+        'Phá hủy tối đa 5 quả nhỏ (cấp 1–3) đang nằm chật hũ.',
+        this.elBombCost.textContent || '💰100',
+        !this.elBtnBomb.disabled,
+        () => callbacks.onUseBomb(),
+      );
     });
     this.elBtnUpgrade.addEventListener('click', () => {
-      callbacks.onUiClick();
-      callbacks.onUseUpgrade();
+      openItemDetail(
+        '⬆️',
+        'Nâng cấp quả',
+        'Nâng thẳng quả lớn nhất (dưới cấp 11) lên +1 cấp ngay lập tức.',
+        this.elUpgradeCost.textContent || '💰80',
+        !this.elBtnUpgrade.disabled,
+        () => callbacks.onUseUpgrade(),
+      );
     });
     this.elBtnWild.addEventListener('click', () => {
-      callbacks.onUiClick();
-      callbacks.onUseWild();
+      openItemDetail(
+        '🌈',
+        'Cầu Vồng Wild Orb',
+        'Biến quả trên tay thành Wild Orb: rơi xuống chạm quả nào (< cấp 11) cũng ghép ngay!',
+        this.elWildCost.textContent || '💰120',
+        !this.elBtnWild.disabled,
+        () => callbacks.onUseWild(),
+      );
     });
     this.elBtnFreeze.addEventListener('click', () => {
-      callbacks.onUiClick();
-      callbacks.onUseFreeze();
+      openItemDetail(
+        '❄️',
+        'Đóng băng vạch đỏ',
+        'Tạm dừng đếm ngược thua cuộc ở vạch đỏ trong 12 giây để kịp giải cứu hũ.',
+        this.elFreezeCost.textContent || '💰70',
+        !this.elBtnFreeze.disabled,
+        () => callbacks.onUseFreeze(),
+      );
     });
     this.elFloatingGift.addEventListener('click', () => {
       callbacks.onUiClick();
@@ -857,20 +947,6 @@ export class HudOverlay {
     root.querySelector('#btn-meta')?.addEventListener('click', () => {
       if (this.activeMetaTab === 'guide') setMetaTab('shop');
       openMeta();
-    });
-    root.querySelector('#btn-share')?.addEventListener('click', async () => {
-      callbacks.onUiClick();
-      const shareUrl = window.location.href;
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-        this.elToast.textContent = '🔗 Đã copy link chia sẻ game!';
-        this.elToast.style.display = 'block';
-        window.setTimeout(() => {
-          this.elToast.style.display = 'none';
-        }, 2200);
-      } catch {
-        window.prompt('Copy link chia sẻ game:', shareUrl);
-      }
     });
     root.querySelector('#btn-help')?.addEventListener('click', () => {
       setMetaTab('guide');
