@@ -72,6 +72,8 @@ body {
 
 .hud-left {
   grid-area: left;
+  position: relative;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -113,6 +115,8 @@ body {
 
 .hud-right {
   grid-area: right;
+  position: relative;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1231,6 +1235,8 @@ input[type='checkbox'] {
 
   .action-bar--items {
     grid-area: items;
+    position: relative;
+    z-index: 5;
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 6px;
