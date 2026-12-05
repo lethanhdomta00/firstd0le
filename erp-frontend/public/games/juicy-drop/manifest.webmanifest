@@ -1,0 +1,23 @@
+{
+  "name": "Juicy Drop: Fever Merge",
+  "short_name": "Juicy Drop",
+  "description": "Game thả & ghép trái cây vật lý 2D siêu cuốn",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff8ec",
+  "theme_color": "#d97706",
+  "icons": [
+    {
+      "src": "./assets/sprites/fruits-atlas-sm.webp",
+      "sizes": "192x192",
+      "type": "image/webp"
+    },
+    {
+      "src": "./assets/sprites/fruits-atlas.webp",
+      "sizes": "512x512",
+      "type": "image/webp"
+    }
+  ]
+}

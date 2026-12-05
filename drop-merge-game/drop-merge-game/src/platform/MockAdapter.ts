@@ -53,9 +53,30 @@ export class MockAdapter implements IPlatformAdapter {
     this.emitResume();
   }
 
-  public async showRewardedAd(): Promise<boolean> {
+  public async showRewardedAd(placement: 'revive' | 'double_coins' | 'shake' | 'chest' = 'shake'): Promise<boolean> {
     if (!this.isRewardedAvailable()) return false;
     this.emitPause();
+
+    const juicyAds = (window as unknown as {
+      JuicyAds?: {
+        showRewardedAd: (
+          p: string,
+          cb: { onReward?: () => void; onClose?: () => void; onError?: () => void },
+        ) => void;
+      };
+    }).JuicyAds;
+
+    if (juicyAds && typeof juicyAds.showRewardedAd === 'function') {
+      const result = await new Promise<boolean>((resolve) => {
+        juicyAds.showRewardedAd(placement, {
+          onReward: () => resolve(true),
+          onClose: () => resolve(false),
+          onError: () => resolve(false),
+        });
+      });
+      this.emitResume();
+      return result;
+    }
 
     const result = await new Promise<boolean>((resolve) => {
       const s = getStrings(this.lang);

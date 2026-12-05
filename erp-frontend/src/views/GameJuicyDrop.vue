@@ -31,7 +31,7 @@
       <iframe
         ref="gameFrame"
         :key="frameKey"
-        src="/games/juicy-drop/index.html"
+        src="/games/juicy-drop/index.html?v=2"
         class="game-iframe"
         title="Juicy Drop: Fever Merge"
         allow="autoplay; fullscreen"

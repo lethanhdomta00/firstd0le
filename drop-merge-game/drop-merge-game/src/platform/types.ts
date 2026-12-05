@@ -18,7 +18,7 @@ export interface IPlatformAdapter {
   gameplayStop(): void;
   showMidgameAd(): Promise<void>;
   isRewardedAvailable(): boolean;
-  showRewardedAd(): Promise<boolean>;
+  showRewardedAd(placement?: 'revive' | 'double_coins' | 'shake' | 'chest'): Promise<boolean>;
   saveData(key: string, data: string): Promise<void>;
   loadData(key: string): Promise<string | null>;
   getLanguage(): LanguageCode;

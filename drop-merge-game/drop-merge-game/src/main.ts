@@ -2,9 +2,15 @@ import './styles/main.css';
 import { GameEngine } from './game/GameEngine';
 import { createPlatformAdapter } from './platform';
 import { AssetLoader } from './render/AssetLoader';
+import { getAgeConsent } from './core/Telemetry';
 import { HudOverlay } from './ui/HudOverlay';
 
 async function bootstrap(): Promise<void> {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // ignore SW registration failure in restricted environments
+    });
+  }
   const appRoot = document.getElementById('app');
   if (!appRoot) {
     throw new Error('Missing #app root element');
@@ -56,6 +62,9 @@ async function bootstrap(): Promise<void> {
       },
       onClaimFloatingGift: () => {
         engine.claimFloatingGift();
+      },
+      onOpenChestAd: () => {
+        void engine.openRewardChestAd();
       },
       onSelectGameMode: (mode, challengeCfg) => {
         engine.setGameMode(mode, challengeCfg);
@@ -109,6 +118,8 @@ async function bootstrap(): Promise<void> {
     if (engine.needsPlayerName()) {
       engine.setPaused(true);
       hud.openWelcomeModal();
+    } else if (!getAgeConsent()) {
+      engine.setPaused(true);
     }
 
     let activePointerId: number | null = null;

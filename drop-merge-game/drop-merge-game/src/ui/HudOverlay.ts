@@ -8,7 +8,8 @@ import { getTierConfig, TIERS } from '../config/tiers';
 import { QualityLevel } from '../core/QualityManager';
 import { UserSettings } from '../core/SettingsManager';
 import { ScoreHistoryEntry } from '../core/StorageService';
-import { ChallengeConfig, GameMode, HudSnapshot } from '../game/GameEngine';
+import { GameMode, ChallengeConfig, HudSnapshot } from '../game/GameEngine';
+import { clearAllLocalData, getAgeConsent, setAgeConsent } from '../core/Telemetry';
 import { AVATAR_FRAMES, AvatarFrameId, DailyMission, FRUIT_THEMES, FruitThemeId, JAR_FRAMES, JarFrameId } from '../game/MetaShop';
 import { generateRandomPlayerName, MatchComparisonResult } from '../game/LeaderboardSimulator';
 
@@ -58,6 +59,7 @@ export interface HudCallbacks {
   onUseWild: () => void;
   onUseFreeze: () => void;
   onClaimFloatingGift: () => void;
+  onOpenChestAd: () => void;
   onSelectGameMode: (mode: GameMode, challengeCfg?: ChallengeConfig) => void;
   onClaimStreak: () => void;
   onClaimMission: (id: DailyMission['id']) => void;
@@ -397,6 +399,10 @@ export class HudOverlay {
                 <span data-i18n="smartMagnet">Smart Magnetic Nudge</span>
               </label>
             </div>
+            <div class="submode-row" style="margin-top:6px">
+              <button id="btn-legal-privacy" class="wood-btn" type="button">🔒 Chính sách &amp; Điều khoản</button>
+              <button id="btn-delete-data" class="wood-btn wood-btn--soft" type="button">🗑️ Xóa dữ liệu</button>
+            </div>
             </div>
 
             <div class="modal-actions-row">
@@ -407,6 +413,43 @@ export class HudOverlay {
                 🚪 Exit
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Age Gate & Consent Modal (P4-4) -->
+      <div id="age-modal" class="modal-backdrop" style="display:none;z-index:30">
+        <div class="wood-card modal-card modal-card--sm">
+          <div class="wood-card__inner modal-inner modal-center">
+            <h2 class="modal-title">🎂 Xác nhận độ tuổi</h2>
+            <p class="welcome-sub">Chọn nhóm tuổi của bạn để đảm bảo trải nghiệm phù hợp &amp; bảo mật dữ liệu.</p>
+            <div class="submode-row" style="width:100%">
+              <button class="wood-btn age-btn" data-age="under13" type="button">&lt; 13</button>
+              <button class="wood-btn age-btn" data-age="13_17" type="button">13 – 17</button>
+              <button class="wood-btn age-btn is-active" data-age="18plus" type="button">18+</button>
+            </div>
+            <label class="setting-label" style="font-size:12px">
+              <input id="in-consent-analytics" type="checkbox" checked />
+              <span>Đồng ý lưu thống kê ẩn danh cải thiện game</span>
+            </label>
+            <button id="btn-confirm-age" class="wood-btn wood-btn--primary" style="width:100%" type="button">Tiếp tục</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Legal Privacy & Terms Modal (P4-4) -->
+      <div id="legal-modal" class="modal-backdrop" style="display:none;z-index:35">
+        <div class="wood-card modal-card">
+          <div class="wood-card__inner modal-inner">
+            <div class="modal-head">
+              <h2 class="modal-title">🔒 Bảo mật &amp; Điều khoản</h2>
+              <button id="btn-close-legal" class="wood-btn wood-btn--icon" type="button">✕</button>
+            </div>
+            <div class="modal-scroll-body" style="font-size:12px;line-height:1.5">
+              <p><strong>Chính sách bảo mật:</strong> Juicy Drop lưu kỷ lục, Xu và cài đặt cục bộ trên trình duyệt (localStorage). Người chơi dưới 13 tuổi không bị thu thập dữ liệu phân tích hay quảng cáo cá nhân hóa.</p>
+              <p><strong>Điều khoản sử dụng:</strong> Trò chơi phục vụ mục đích giải trí miễn phí. Bạn có thể xóa toàn bộ dữ liệu cục bộ bất kỳ lúc nào trong phần Cài đặt.</p>
+            </div>
+            <button id="btn-done-legal" class="wood-btn wood-btn--primary" type="button">Đóng</button>
           </div>
         </div>
       </div>
@@ -428,7 +471,7 @@ export class HudOverlay {
       </div>
 
       <!-- Avatar Picker Modal (30 Avatars) -->
-      <div id="avatar-modal" class="modal-backdrop" style="display:none">
+      <div id="avatar-modal" class="modal-backdrop" style="display:none;z-index:35">
         <div class="wood-card modal-card">
           <div class="wood-card__inner modal-inner">
             <div class="modal-head">
@@ -707,7 +750,9 @@ export class HudOverlay {
     const closeAvatarModal = () => {
       callbacks.onUiClick();
       this.elAvatarModal.style.display = 'none';
-      callbacks.onCloseSettings();
+      if (this.elWelcomeModal.style.display !== 'flex' && this.elSettingsModal.style.display !== 'flex') {
+        callbacks.onCloseSettings();
+      }
     };
     root.querySelector('#btn-random-avatar')?.addEventListener('click', openAvatarModal);
     this.elWelcomeAvatar.addEventListener('click', openAvatarModal);
@@ -812,6 +857,61 @@ export class HudOverlay {
 
     this.inSettingsName.addEventListener('change', () => {
       callbacks.onSetPlayerName(this.inSettingsName.value);
+    });
+
+    const ageModal = root.querySelector('#age-modal') as HTMLElement;
+    const legalModal = root.querySelector('#legal-modal') as HTMLElement;
+    const inConsent = root.querySelector('#in-consent-analytics') as HTMLInputElement;
+    let chosenAge: 'under13' | '13_17' | '18plus' = '18plus';
+
+    if (!getAgeConsent()) {
+      ageModal.style.display = 'flex';
+    }
+    const ageBtns = Array.from(root.querySelectorAll('.age-btn')) as HTMLButtonElement[];
+    ageBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        callbacks.onUiClick();
+        chosenAge = (b.dataset.age as 'under13' | '13_17' | '18plus') || '18plus';
+        ageBtns.forEach((x) => x.classList.toggle('is-active', x === b));
+        if (chosenAge === 'under13') {
+          inConsent.checked = false;
+          inConsent.disabled = true;
+        } else {
+          inConsent.disabled = false;
+        }
+      });
+    });
+    root.querySelector('#btn-confirm-age')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      setAgeConsent({
+        ageGroup: chosenAge,
+        analyticsAllowed: chosenAge !== 'under13' && inConsent.checked,
+      });
+      ageModal.style.display = 'none';
+      if (this.elWelcomeModal.style.display !== 'flex') {
+        this.openWelcomeModal();
+      }
+    });
+
+    root.querySelector('#btn-legal-privacy')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      legalModal.style.display = 'flex';
+    });
+    const closeLegal = () => {
+      callbacks.onUiClick();
+      legalModal.style.display = 'none';
+    };
+    root.querySelector('#btn-close-legal')?.addEventListener('click', closeLegal);
+    root.querySelector('#btn-done-legal')?.addEventListener('click', closeLegal);
+    legalModal.addEventListener('click', (e) => {
+      if (e.target === legalModal) closeLegal();
+    });
+    root.querySelector('#btn-delete-data')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      if (window.confirm('Xóa toàn bộ kỷ lục, Xu và dữ liệu cục bộ?')) {
+        clearAllLocalData();
+        window.location.reload();
+      }
     });
 
     const itemModal = root.querySelector('#item-confirm-modal') as HTMLElement;
@@ -1228,12 +1328,24 @@ export class HudOverlay {
             ${ms.streakClaimedToday ? 'Đã nhận' : `Nhận +${streakReward} Xu`}
           </button>
         </div>
+        <div class="meta-section-title">🎁 Rương Quà Quảng Cáo</div>
+        <div class="meta-row">
+          <div class="meta-row-info">
+            <span class="meta-row-title">Rương Kho Báu (+50 Xu)</span>
+            <span class="meta-row-sub">Xem quảng cáo thưởng để mở rương ngay</span>
+          </div>
+          <button id="btn-open-chest-ad" class="wood-btn wood-btn--primary" type="button">🎬 Mở Rương</button>
+        </div>
         <div class="meta-section-title">🎯 Nhiệm Vụ Hôm Nay</div>
         <div class="meta-list">${missionsHtml}</div>
       `;
       this.elMetaBody.querySelector('#btn-claim-streak')?.addEventListener('click', () => {
         this.metaCallbacks.onUiClick();
         this.metaCallbacks.onClaimStreak();
+      });
+      this.elMetaBody.querySelector('#btn-open-chest-ad')?.addEventListener('click', () => {
+        this.metaCallbacks.onUiClick();
+        this.metaCallbacks.onOpenChestAd();
       });
       this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-mission-id]').forEach((b) => {
         b.addEventListener('click', () => {

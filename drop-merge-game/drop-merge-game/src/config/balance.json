@@ -29,7 +29,7 @@
     "disableWhenMovingCountOver": 14
   },
   "spawn": {
-    "dropCooldownSec": 0.28,
+    "dropCooldownSec": 0.16,
     "openingDropsCount": 3,
     "openingAllowedTiers": [1, 2],
     "weightsByTier": {

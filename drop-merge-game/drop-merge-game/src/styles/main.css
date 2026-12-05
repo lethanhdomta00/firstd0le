@@ -1414,11 +1414,36 @@ input[type='checkbox'] {
     width: 36px;
     height: 36px;
     padding: 0 !important;
-    border-radius: 10px;
+    border-radius: 50% !important;
+    background: rgba(255, 253, 248, 0.82) !important;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: none !important;
+    box-shadow: 0 2px 8px rgba(45, 22, 8, 0.28) !important;
+    color: #d97706 !important;
+  }
+
+  .action-bar--items .item-btn:hover:not(:disabled),
+  .action-bar--utils .wood-btn:hover:not(:disabled) {
+    transform: scale(1.12);
+    background: rgba(255, 253, 248, 0.96) !important;
   }
 
   .action-bar--items .item-ico {
-    font-size: 17px;
+    font-size: 20px;
+  }
+
+  .action-bar--utils .wood-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    background: rgba(255, 253, 248, 0.82) !important;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: none !important;
+    box-shadow: 0 2px 8px rgba(45, 22, 8, 0.26) !important;
+    color: #451a03 !important;
   }
 
   .action-bar--items .item-name,

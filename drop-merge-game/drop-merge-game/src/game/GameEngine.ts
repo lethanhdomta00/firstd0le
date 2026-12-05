@@ -155,6 +155,7 @@ export class GameEngine {
   private nextTier = 1;
   private afterNextTier = 1;
   private dropCooldownSec = 0;
+  private dropInputQueue: number[] = [];
   private floatingGiftVisible = false;
   private floatingGiftTimerSec = 35;
   private floatingGiftDespawnSec = 0;
@@ -379,7 +380,7 @@ export class GameEngine {
     }
 
     this.telemetry.track('rewarded_clicked', { type: 'shake' });
-    const ok = await this.platform.showRewardedAd();
+    const ok = await this.platform.showRewardedAd('shake');
     if (!ok) {
       this.showToast(str.adSkipped);
       return;
@@ -453,6 +454,26 @@ export class GameEngine {
     this.showToast(`⬆️ Nâng cấp lên cấp ${res.toTier}!`);
     this.pendingAutoSave = true;
     this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  public async openRewardChestAd(): Promise<void> {
+    const str = getStrings(this.getLanguage());
+    if (!this.platform.isRewardedAvailable()) {
+      this.showToast(str.adUnavailable);
+      return;
+    }
+    this.telemetry.track('rewarded_clicked', { type: 'chest' });
+    const ok = await this.platform.showRewardedAd('chest');
+    if (!ok) {
+      this.showToast(str.adSkipped);
+      return;
+    }
+    this.telemetry.track('rewarded_completed', { type: 'chest' });
+    this.progression.addCoins(50);
+    this.audio.playCoin();
+    this.saveMeta();
+    this.showToast('🎁 Mở rương thành công! +50 Xu!', 2.8);
     this.emitHudNow();
   }
 
@@ -586,7 +607,7 @@ export class GameEngine {
     }
 
     this.telemetry.track('rewarded_clicked', { type: 'revive' });
-    const ok = await this.platform.showRewardedAd();
+    const ok = await this.platform.showRewardedAd('revive');
     if (!ok) {
       this.showToast(str.adSkipped);
       return;
@@ -630,7 +651,7 @@ export class GameEngine {
     }
 
     this.telemetry.track('rewarded_clicked', { type: 'x2_coins' });
-    const ok = await this.platform.showRewardedAd();
+    const ok = await this.platform.showRewardedAd('double_coins');
     if (!ok) {
       this.showToast(str.adSkipped);
       return;
@@ -733,6 +754,7 @@ export class GameEngine {
     this.dangerFreezeSec = 0;
     this.tutorialHasDropped = false;
     this.dropCooldownSec = 0;
+    this.dropInputQueue.length = 0;
     this.aimX = balance.board.logicalWidth * 0.5;
     this.lookAtX = this.aimX;
     this.lookAtY = balance.board.logicalHeight * 0.4;
@@ -907,8 +929,14 @@ export class GameEngine {
   }
 
   public tryDrop(): boolean {
-    if (this.isGameOver || this.isPausedByModal || this.isPausedByAd || this.dropCooldownSec > 0) {
+    if (this.isGameOver || this.isPausedByModal || this.isPausedByAd) {
       return false;
+    }
+    if (this.dropCooldownSec > 0) {
+      if (this.dropInputQueue.length < 10) {
+        this.dropInputQueue.push(this.aimX);
+      }
+      return true;
     }
     const tier = this.currentTier;
     const r = getTierConfig(tier).radius;
@@ -1083,6 +1111,13 @@ export class GameEngine {
 
     if (this.dropCooldownSec > 0) {
       this.dropCooldownSec = Math.max(0, this.dropCooldownSec - dtSec);
+    }
+    if (this.dropCooldownSec <= 0 && this.dropInputQueue.length > 0) {
+      const queuedX = this.dropInputQueue.shift();
+      if (typeof queuedX === 'number') {
+        this.aimX = queuedX;
+        this.tryDrop();
+      }
     }
 
     if (this.megaBannerTimerSec > 0) {
