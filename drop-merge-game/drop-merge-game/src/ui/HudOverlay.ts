@@ -591,31 +591,33 @@ export class HudOverlay {
               <span id="go-top-badge" class="badge badge--amber">Top 20%</span>
             </div>
 
-            <div class="go-top-summary">
-              <div id="go-fruit-icon" class="go-fruit-icon"></div>
-              <div class="go-stats">
-                <div class="go-stat">
-                  <span class="card-kicker" data-i18n="score">SCORE</span>
-                  <span id="go-score" class="go-num">0</span>
-                </div>
-                <div class="go-stat">
-                  <span class="card-kicker" data-i18n="best">BEST</span>
-                  <span id="go-best" class="go-num">0</span>
+            <div class="modal-scroll-body" style="width:100%">
+              <div class="go-top-summary">
+                <div id="go-fruit-icon" class="go-fruit-icon"></div>
+                <div class="go-stats">
+                  <div class="go-stat">
+                    <span class="card-kicker" data-i18n="score">SCORE</span>
+                    <span id="go-score" class="go-num">0</span>
+                  </div>
+                  <div class="go-stat">
+                    <span class="card-kicker" data-i18n="best">BEST</span>
+                    <span id="go-best" class="go-num">0</span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div class="go-meta-line">
-              <span><span data-i18n="highestFruit">Highest</span>: <strong id="go-fruit-name">Blueberry</strong></span>
-              <span class="badge badge--amber">${COIN_SVG} +<strong id="go-coins">5</strong></span>
-            </div>
-
-            <div class="compare-box">
-              <div class="compare-head">
-                <span class="card-kicker" data-i18n="rivalCompare">RANDOM RIVALS</span>
-                <span id="go-rival-hint" class="badge badge--green">#1</span>
+              <div class="go-meta-line">
+                <span><span data-i18n="highestFruit">Highest</span>: <strong id="go-fruit-name">Blueberry</strong></span>
+                <span class="badge badge--amber">${COIN_SVG} +<strong id="go-coins">5</strong></span>
               </div>
-              <div id="go-compare-list" class="compare-list"></div>
+
+              <div class="compare-box">
+                <div class="compare-head">
+                  <span class="card-kicker" data-i18n="rivalCompare">RANDOM RIVALS</span>
+                  <span id="go-rival-hint" class="badge badge--green">#1</span>
+                </div>
+                <div id="go-compare-list" class="compare-list"></div>
+              </div>
             </div>
 
             <div class="go-reward-row">
@@ -1080,6 +1082,29 @@ export class HudOverlay {
         this.renderMetaBody();
       });
     });
+    this.elMetaBody.addEventListener('click', (e) => {
+      const target = (e.target as HTMLElement | null)?.closest('button') as HTMLButtonElement | null;
+      if (!target || target.disabled) return;
+      if (target.id === 'btn-claim-streak') {
+        this.metaCallbacks.onUiClick();
+        this.metaCallbacks.onClaimStreak();
+      } else if (target.id === 'btn-open-chest-ad') {
+        this.metaCallbacks.onUiClick();
+        this.metaCallbacks.onOpenChestAd();
+      } else if (target.dataset.missionId) {
+        this.metaCallbacks.onUiClick();
+        this.metaCallbacks.onClaimMission(target.dataset.missionId as DailyMission['id']);
+      } else if (target.dataset.themeId) {
+        this.metaCallbacks.onUiClick();
+        this.metaCallbacks.onSelectTheme(target.dataset.themeId as FruitThemeId);
+      } else if (target.dataset.frameId) {
+        this.metaCallbacks.onUiClick();
+        this.metaCallbacks.onSelectFrame(target.dataset.frameId as JarFrameId);
+      } else if (target.dataset.avframeId) {
+        this.metaCallbacks.onUiClick();
+        this.metaCallbacks.onSelectAvatarFrame(target.dataset.avframeId as AvatarFrameId);
+      }
+    });
 
     root.querySelector('#btn-settings')?.addEventListener('click', () => {
       callbacks.onUiClick();
@@ -1282,24 +1307,6 @@ export class HudOverlay {
         <div class="meta-section-title">🖼️ Khung Hũ</div>
         <div class="meta-list">${framesHtml}</div>
       `;
-      this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-avframe-id]').forEach((b) => {
-        b.addEventListener('click', () => {
-          this.metaCallbacks.onUiClick();
-          this.metaCallbacks.onSelectAvatarFrame(b.dataset.avframeId as AvatarFrameId);
-        });
-      });
-      this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-theme-id]').forEach((b) => {
-        b.addEventListener('click', () => {
-          this.metaCallbacks.onUiClick();
-          this.metaCallbacks.onSelectTheme(b.dataset.themeId as FruitThemeId);
-        });
-      });
-      this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-frame-id]').forEach((b) => {
-        b.addEventListener('click', () => {
-          this.metaCallbacks.onUiClick();
-          this.metaCallbacks.onSelectFrame(b.dataset.frameId as JarFrameId);
-        });
-      });
       return;
     }
 
@@ -1339,20 +1346,6 @@ export class HudOverlay {
         <div class="meta-section-title">🎯 Nhiệm Vụ Hôm Nay</div>
         <div class="meta-list">${missionsHtml}</div>
       `;
-      this.elMetaBody.querySelector('#btn-claim-streak')?.addEventListener('click', () => {
-        this.metaCallbacks.onUiClick();
-        this.metaCallbacks.onClaimStreak();
-      });
-      this.elMetaBody.querySelector('#btn-open-chest-ad')?.addEventListener('click', () => {
-        this.metaCallbacks.onUiClick();
-        this.metaCallbacks.onOpenChestAd();
-      });
-      this.elMetaBody.querySelectorAll<HTMLButtonElement>('[data-mission-id]').forEach((b) => {
-        b.addEventListener('click', () => {
-          this.metaCallbacks.onUiClick();
-          this.metaCallbacks.onClaimMission(b.dataset.missionId as DailyMission['id']);
-        });
-      });
       return;
     }
 
@@ -1467,8 +1460,9 @@ export class HudOverlay {
   }
 
   public update(snap: HudSnapshot): void {
+    const prevCoins = this.latestSnap?.coins;
     this.latestSnap = snap;
-    if (this.elMetaModal.style.display === 'flex') {
+    if (this.elMetaModal.style.display === 'flex' && prevCoins !== snap.coins) {
       this.renderMetaBody();
     }
     this.latestHistory = snap.scoreHistory;
