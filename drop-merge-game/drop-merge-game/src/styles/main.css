@@ -890,8 +890,15 @@ body {
 }
 
 .meta-tab-btn {
-  padding: 6px 4px;
+  padding: 6px 2px;
   font-size: 11px;
+  white-space: nowrap;
+}
+
+.coin-svg {
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
 }
 
 .meta-section-title {
@@ -1166,7 +1173,9 @@ input[type='checkbox'] {
 }
 
 .item-ico {
-  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
 }
 
@@ -1249,7 +1258,7 @@ input[type='checkbox'] {
 
   .action-bar--utils {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 4px;
   }
 }

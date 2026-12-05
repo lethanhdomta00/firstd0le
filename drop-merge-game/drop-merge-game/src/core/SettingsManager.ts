@@ -15,6 +15,7 @@ export interface UserSettings {
   leftHanded: boolean;
   magnetEnabled: boolean;
   showAimGuide: boolean;
+  ambientEffects: boolean;
 }
 
 const SETTINGS_KEY = 'juicy_drop_settings_v1';
@@ -56,6 +57,7 @@ export class SettingsManager {
       leftHanded: false,
       magnetEnabled: true,
       showAimGuide: true,
+      ambientEffects: true,
     };
 
     const raw = this.storage.getRaw(SETTINGS_KEY);
@@ -79,6 +81,7 @@ export class SettingsManager {
         leftHanded: Boolean(parsed.leftHanded),
         magnetEnabled: typeof parsed.magnetEnabled === 'boolean' ? parsed.magnetEnabled : defaults.magnetEnabled,
         showAimGuide: typeof parsed.showAimGuide === 'boolean' ? parsed.showAimGuide : defaults.showAimGuide,
+        ambientEffects: typeof parsed.ambientEffects === 'boolean' ? parsed.ambientEffects : defaults.ambientEffects,
       };
     } catch {
       return defaults;

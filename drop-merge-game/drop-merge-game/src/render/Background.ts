@@ -256,6 +256,20 @@ export class BackgroundLayer {
         ctx.drawImage(this.bokehSprite, bx - b.radius, by - b.radius, d, d);
       }
       ctx.globalAlpha = 1;
+
+      // Gentle drifting orchard leaves/petals outside the jar
+      for (let i = 0; i < 8; i++) {
+        const lx = ((i * 0.137 + timeSec * 0.015 + Math.sin(timeSec * 0.9 + i) * 0.025) % 1.1) * w;
+        const ly = ((i * 0.193 + timeSec * 0.028) % 1.1) * h;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(timeSec * 1.4 + i);
+        ctx.fillStyle = feverActive ? 'rgba(253, 224, 71, 0.55)' : 'rgba(245, 158, 11, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 5, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     // 6. Cached vignette (zero gradient allocation per frame)

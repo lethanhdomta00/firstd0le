@@ -49,6 +49,9 @@ export interface TranslationStrings {
   readonly reduceShake: string;
   readonly leftHanded: string;
   readonly smartMagnet: string;
+  readonly aimGuide: string;
+  readonly ambientEffects: string;
+  readonly exitToMenu: string;
   readonly welcomeSub: string;
   readonly welcomePlaceholder: string;
   readonly randomName: string;
@@ -108,6 +111,9 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     reduceShake: 'Reduce Screen Shake',
     leftHanded: 'Left-Handed Layout',
     smartMagnet: 'Smart Magnetic Nudge',
+    aimGuide: 'Aim Guide Line',
+    ambientEffects: 'Background Effects',
+    exitToMenu: '🚪 Exit',
     welcomeSub: 'Enter your name to save records & compare with other players!',
     welcomePlaceholder: 'Leave empty for a random name...',
     randomName: 'Random',
@@ -168,6 +174,9 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     reduceShake: 'Уменьшить тряску',
     leftHanded: 'Режим для левши',
     smartMagnet: 'Умный магнит',
+    aimGuide: 'Линия прицела',
+    ambientEffects: 'Эффекты фона',
+    exitToMenu: '🚪 Выход',
     welcomeSub: 'Введите имя, чтобы сохранять рекорды и сравнивать результаты!',
     welcomePlaceholder: 'Оставьте пустым для случайного...',
     randomName: 'Случайное',
@@ -227,7 +236,10 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     showTierNumbers: 'Hiện số cấp trên quả (Mù màu)',
     reduceShake: 'Giảm rung màn hình',
     leftHanded: 'Chế độ thuận tay trái',
-    smartMagnet: 'Smart Magnetic Nudge',
+    smartMagnet: 'Tự hút thông minh',
+    aimGuide: 'Kẻ góc (Đường ngắm)',
+    ambientEffects: 'Hiệu ứng chuyển động nền',
+    exitToMenu: '🚪 Thoát',
     welcomeSub: 'Nhập tên để lưu kỷ lục & so tài cùng người chơi khác!',
     welcomePlaceholder: 'Để trống để tự đặt tên ngẫu nhiên...',
     randomName: 'Ngẫu nhiên',
@@ -288,6 +300,9 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     reduceShake: '减弱屏幕震动',
     leftHanded: '左手模式',
     smartMagnet: '智能磁吸微调',
+    aimGuide: '辅助瞄准线',
+    ambientEffects: '背景动态特效',
+    exitToMenu: '🚪 退出',
     welcomeSub: '输入昵称保存记录，与随机玩家比拼分数！',
     welcomePlaceholder: '留空将自动生成随机昵称...',
     randomName: '随机昵称',

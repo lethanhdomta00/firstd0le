@@ -47,6 +47,8 @@ const AVATARS = [
 
 const AVATAR_KEY = 'juicy_drop_avatar_v1';
 
+const COIN_SVG = `<svg class="coin-svg" viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="#fbbf24" stroke="#b45309" stroke-width="1.6"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#fef08a" stroke-width="1.2"/><text x="10" y="13.5" text-anchor="middle" font-size="9" font-weight="900" fill="#78350f">$</text></svg>`;
+
 export interface HudCallbacks {
   onRestart: () => void;
   onPlayAgainAfterGameOver: () => void;
@@ -152,6 +154,7 @@ export class HudOverlay {
   private readonly inReduceShake: HTMLInputElement;
   private readonly inLeftHanded: HTMLInputElement;
   private readonly inMagnet: HTMLInputElement;
+  private readonly inAmbientEffects: HTMLInputElement;
   private readonly qualityButtons: HTMLButtonElement[];
   private readonly langButtons: HTMLButtonElement[];
 
@@ -211,7 +214,7 @@ export class HudOverlay {
                   <button id="hud-avatar-btn" class="cool-avatar cool-avatar--xs" type="button" title="Đổi Avatar">🦊</button>
                   <span class="card-kicker" data-i18n="score">SCORE</span>
                 </div>
-                <span class="coin-pill">💰 <strong id="val-coins">0</strong></span>
+                <span class="coin-pill">${COIN_SVG} <strong id="val-coins">0</strong></span>
               </div>
               <div class="score-line">
                 <span id="val-score" class="score-num">0</span>
@@ -265,24 +268,39 @@ export class HudOverlay {
         <!-- Support Items (Left bottom on PC / Right middle column on Mobile) -->
         <div class="action-bar action-bar--items">
           <button id="btn-shake" class="wood-btn item-btn wood-btn--primary" type="button" title="Rung hũ">
-            <span class="item-ico">⚡</span><span class="item-name" data-i18n="shake">Rung</span>
+            <span class="item-ico">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="currentColor" fill-opacity="0.22"/></svg>
+            </span>
+            <span class="item-name" data-i18n="shake">Rung</span>
             <span id="shake-cost" class="badge badge--amber">FREE</span>
           </button>
           <button id="btn-bomb" class="wood-btn item-btn" type="button" title="Bom dọn quả nhỏ (100 Xu)">
-            <span class="item-ico">💣</span><span class="item-name">Bom</span>
-            <span id="bomb-cost" class="badge badge--amber">💰100</span>
+            <span class="item-ico">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#92400e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="14" r="7" fill="#fef3c7"/><path d="M15.5 9.5L18 7"/><path d="M19 4l1 1m-2-2v2m3 0h-2" stroke="#ea580c"/></svg>
+            </span>
+            <span class="item-name">Bom</span>
+            <span id="bomb-cost" class="badge badge--amber">100 Xu</span>
           </button>
           <button id="btn-upgrade" class="wood-btn item-btn" type="button" title="Nâng cấp 1 quả lên cấp kế (80 Xu)">
-            <span class="item-ico">⬆️</span><span class="item-name">Nâng</span>
-            <span id="upgrade-cost" class="badge badge--amber">💰80</span>
+            <span class="item-ico">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#15803d" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/><path d="M12 16V8m-3.5 3.5L12 8l3.5 3.5"/></svg>
+            </span>
+            <span class="item-name">Nâng</span>
+            <span id="upgrade-cost" class="badge badge--amber">80 Xu</span>
           </button>
           <button id="btn-freeze" class="wood-btn item-btn" type="button" title="Đóng băng vạch đỏ 12 giây (70 Xu)">
-            <span class="item-ico">❄️</span><span class="item-name">Băng</span>
-            <span id="freeze-cost" class="badge badge--amber">💰70</span>
+            <span class="item-ico">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/><path d="M12 6v12M6.8 9l10.4 6M17.2 9L6.8 15"/></svg>
+            </span>
+            <span class="item-name">Băng</span>
+            <span id="freeze-cost" class="badge badge--amber">70 Xu</span>
           </button>
           <button id="btn-wild" class="wood-btn item-btn" type="button" title="Đổi quả trên tay thành Cầu Vồng Wild Orb (120 Xu)">
-            <span class="item-ico">🌈</span><span class="item-name">Wild</span>
-            <span id="wild-cost" class="badge badge--amber">💰120</span>
+            <span class="item-ico">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-width="2.1" stroke-linecap="round"><path d="M4 16a8 8 0 0 1 16 0" stroke="#ef4444"/><path d="M7 16a5 5 0 0 1 10 0" stroke="#f59e0b"/><path d="M10 16a2 2 0 0 1 4 0" stroke="#3b82f6"/></svg>
+            </span>
+            <span class="item-name">Wild</span>
+            <span id="wild-cost" class="badge badge--amber">120 Xu</span>
           </button>
         </div>
 
@@ -296,8 +314,7 @@ export class HudOverlay {
           </div>
 
           <div class="action-bar action-bar--utils">
-            <button id="btn-help" class="wood-btn" type="button" title="Hướng dẫn &amp; Công dụng Item">❓</button>
-            <button id="btn-meta" class="wood-btn" type="button" title="Cửa hàng, Nhiệm vụ & Sổ tay">🛍️</button>
+            <button id="btn-meta" class="wood-btn" type="button" title="Cửa hàng, Nhiệm vụ, Sổ tay &amp; Hướng dẫn">🛍️</button>
             <button id="btn-history" class="wood-btn" type="button">🏆<span class="btn-label-sm" data-i18n="topHistory">Top</span></button>
             <button id="btn-settings" class="wood-btn" type="button">⚙️</button>
             <button id="btn-restart" class="wood-btn wood-btn--soft" type="button">↻</button>
@@ -361,7 +378,11 @@ export class HudOverlay {
               </label>
               <label class="setting-label">
                 <input id="in-aim-guide" type="checkbox" />
-                <span>Kẻ góc (Đường ngắm)</span>
+                <span data-i18n="aimGuide">Aim Guide Line</span>
+              </label>
+              <label class="setting-label">
+                <input id="in-ambient-effects" type="checkbox" />
+                <span data-i18n="ambientEffects">Background Effects</span>
               </label>
               <label class="setting-label">
                 <input id="in-reduce-shake" type="checkbox" />
@@ -382,8 +403,8 @@ export class HudOverlay {
               <button id="btn-done-settings" class="wood-btn wood-btn--primary" type="button" data-i18n="continuePlay">
                 Continue
               </button>
-              <button id="btn-exit-to-menu" class="wood-btn wood-btn--soft" type="button">
-                🚪 Thoát
+              <button id="btn-exit-to-menu" class="wood-btn wood-btn--soft" type="button" data-i18n="exitToMenu">
+                🚪 Exit
               </button>
             </div>
           </div>
@@ -504,9 +525,9 @@ export class HudOverlay {
                 </div>
                 <div class="submode-row submode-row--4">
                   <button class="wood-btn ch-bet-btn is-active" data-chbet="0" type="button">Cược 0</button>
-                  <button class="wood-btn ch-bet-btn" data-chbet="50" type="button">🪙50</button>
-                  <button class="wood-btn ch-bet-btn" data-chbet="100" type="button">🪙100</button>
-                  <button class="wood-btn ch-bet-btn" data-chbet="250" type="button">🪙250</button>
+                  <button class="wood-btn ch-bet-btn" data-chbet="50" type="button">${COIN_SVG} 50</button>
+                  <button class="wood-btn ch-bet-btn" data-chbet="100" type="button">${COIN_SVG} 100</button>
+                  <button class="wood-btn ch-bet-btn" data-chbet="250" type="button">${COIN_SVG} 250</button>
                 </div>
               </div>
             </div>
@@ -543,7 +564,7 @@ export class HudOverlay {
 
             <div class="go-meta-line">
               <span><span data-i18n="highestFruit">Highest</span>: <strong id="go-fruit-name">Blueberry</strong></span>
-              <span class="badge badge--amber">🪙 +<strong id="go-coins">5</strong></span>
+              <span class="badge badge--amber">${COIN_SVG} +<strong id="go-coins">5</strong></span>
             </div>
 
             <div class="compare-box">
@@ -633,6 +654,7 @@ export class HudOverlay {
     this.inReduceShake = root.querySelector('#in-reduce-shake') as HTMLInputElement;
     this.inLeftHanded = root.querySelector('#in-left-handed') as HTMLInputElement;
     this.inMagnet = root.querySelector('#in-magnet') as HTMLInputElement;
+    this.inAmbientEffects = root.querySelector('#in-ambient-effects') as HTMLInputElement;
     this.qualityButtons = Array.from(root.querySelectorAll('.q-btn'));
     this.langButtons = Array.from(root.querySelectorAll('.lang-btn'));
 
@@ -852,7 +874,7 @@ export class HudOverlay {
         '💣',
         'Bom dọn nhỏ',
         'Phá hủy tối đa 5 quả nhỏ (cấp 1–3) đang nằm chật hũ.',
-        this.elBombCost.textContent || '💰100',
+        this.elBombCost.textContent || '100 Xu',
         !this.elBtnBomb.disabled,
         () => callbacks.onUseBomb(),
       );
@@ -862,7 +884,7 @@ export class HudOverlay {
         '⬆️',
         'Nâng cấp quả',
         'Nâng thẳng quả lớn nhất (dưới cấp 11) lên +1 cấp ngay lập tức.',
-        this.elUpgradeCost.textContent || '💰80',
+        this.elUpgradeCost.textContent || '80 Xu',
         !this.elBtnUpgrade.disabled,
         () => callbacks.onUseUpgrade(),
       );
@@ -872,7 +894,7 @@ export class HudOverlay {
         '🌈',
         'Cầu Vồng Wild Orb',
         'Biến quả trên tay thành Wild Orb: rơi xuống chạm quả nào (< cấp 11) cũng ghép ngay!',
-        this.elWildCost.textContent || '💰120',
+        this.elWildCost.textContent || '120 Xu',
         !this.elBtnWild.disabled,
         () => callbacks.onUseWild(),
       );
@@ -882,7 +904,7 @@ export class HudOverlay {
         '❄️',
         'Đóng băng vạch đỏ',
         'Tạm dừng đếm ngược thua cuộc ở vạch đỏ trong 12 giây để kịp giải cứu hũ.',
-        this.elFreezeCost.textContent || '💰70',
+        this.elFreezeCost.textContent || '70 Xu',
         !this.elBtnFreeze.disabled,
         () => callbacks.onUseFreeze(),
       );
@@ -945,11 +967,6 @@ export class HudOverlay {
       metaTabBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.metatab === tab));
     };
     root.querySelector('#btn-meta')?.addEventListener('click', () => {
-      if (this.activeMetaTab === 'guide') setMetaTab('shop');
-      openMeta();
-    });
-    root.querySelector('#btn-help')?.addEventListener('click', () => {
-      setMetaTab('guide');
       openMeta();
     });
     root.querySelector('#btn-close-meta')?.addEventListener('click', closeMeta);
@@ -1013,6 +1030,9 @@ export class HudOverlay {
     this.inMagnet.addEventListener('change', () =>
       callbacks.onUpdateSettings({ magnetEnabled: this.inMagnet.checked }),
     );
+    this.inAmbientEffects.addEventListener('change', () =>
+      callbacks.onUpdateSettings({ ambientEffects: this.inAmbientEffects.checked }),
+    );
 
     for (const btn of this.qualityButtons) {
       btn.addEventListener('click', () => {
@@ -1070,6 +1090,7 @@ export class HudOverlay {
     this.inReduceShake.checked = s.reduceShake;
     this.inLeftHanded.checked = s.leftHanded;
     this.inMagnet.checked = s.magnetEnabled;
+    this.inAmbientEffects.checked = s.ambientEffects !== false;
     for (const btn of this.qualityButtons) {
       btn.classList.toggle('wood-btn--primary', btn.dataset.q === s.quality);
     }
@@ -1117,7 +1138,7 @@ export class HudOverlay {
       const themesHtml = FRUIT_THEMES.map((t) => {
         const unlocked = ms.unlockedThemes.includes(t.id);
         const active = ms.activeTheme === t.id;
-        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `🪙${t.price}`;
+        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `${COIN_SVG} ${t.price}`;
         return `<div class="meta-row">
           <div class="meta-row-info">
             <span class="meta-row-title">${t.icon} ${t.name}</span>
@@ -1130,7 +1151,7 @@ export class HudOverlay {
       const framesHtml = JAR_FRAMES.map((f) => {
         const unlocked = ms.unlockedFrames.includes(f.id);
         const active = ms.activeFrame === f.id;
-        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `🪙${f.price}`;
+        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `${COIN_SVG} ${f.price}`;
         return `<div class="meta-row">
           <div class="meta-row-info">
             <span class="meta-row-title">${f.icon} ${f.name}</span>
@@ -1143,7 +1164,7 @@ export class HudOverlay {
       const avatarFramesHtml = AVATAR_FRAMES.map((af) => {
         const unlocked = ms.unlockedAvatarFrames.includes(af.id);
         const active = ms.activeAvatarFrame === af.id;
-        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `🪙${af.price}`;
+        const btnLabel = active ? 'Đang dùng' : unlocked ? 'Chọn' : `${COIN_SVG} ${af.price}`;
         return `<div class="meta-row">
           <div class="meta-row-info">
             <span class="meta-row-title">${af.icon} ${af.name}</span>
@@ -1154,7 +1175,7 @@ export class HudOverlay {
       }).join('');
 
       this.elMetaBody.innerHTML = `
-        <div class="meta-section-title">✨ Viền Avatar Phát Sáng (Xu: 🪙${snap.coins})</div>
+        <div class="meta-section-title">✨ Viền Avatar Phát Sáng (Xu: ${COIN_SVG} ${snap.coins})</div>
         <div class="meta-list">${avatarFramesHtml}</div>
         <div class="meta-section-title">🎨 Theme Trái Cây</div>
         <div class="meta-list">${themesHtml}</div>
@@ -1190,7 +1211,7 @@ export class HudOverlay {
         return `<div class="meta-row">
           <div class="meta-row-info">
             <span class="meta-row-title">${m.title}</span>
-            <span class="meta-row-sub">Thưởng: 🪙${m.reward} Xu</span>
+            <span class="meta-row-sub">Thưởng: ${COIN_SVG} ${m.reward} Xu</span>
           </div>
           <button class="wood-btn ${ready ? 'wood-btn--primary' : ''}" data-mission-id="${m.id}" ${!ready ? 'disabled' : ''} type="button">${label}</button>
         </div>`;
@@ -1201,7 +1222,7 @@ export class HudOverlay {
         <div class="meta-row">
           <div class="meta-row-info">
             <span class="meta-row-title">Chuỗi ${ms.streakDays} ngày</span>
-            <span class="meta-row-sub">Ngày 7 nhận 🪙150 Xu!</span>
+            <span class="meta-row-sub">Ngày 7 nhận ${COIN_SVG} 150 Xu!</span>
           </div>
           <button id="btn-claim-streak" class="wood-btn ${!ms.streakClaimedToday ? 'wood-btn--primary' : ''}" ${ms.streakClaimedToday ? 'disabled' : ''} type="button">
             ${ms.streakClaimedToday ? 'Đã nhận' : `Nhận +${streakReward} Xu`}
@@ -1239,23 +1260,23 @@ export class HudOverlay {
         <div class="meta-section-title">🧰 Item Hỗ Trợ Lúc Khó Khăn</div>
         <div class="meta-list">
           <div class="meta-row"><div class="meta-row-info">
-            <span class="meta-row-title">🫨 Rung hũ (Free lượt đầu / 🪙60)</span>
+            <span class="meta-row-title">⚡ Rung hũ (Free lượt đầu / ${COIN_SVG} 60)</span>
             <span class="meta-row-sub">Lắc mạnh hũ để các quả đang kẹt va vào nhau và tự ghép.</span>
           </div></div>
           <div class="meta-row"><div class="meta-row-info">
-            <span class="meta-row-title">❄️ Đóng băng vạch đỏ (🪙70)</span>
+            <span class="meta-row-title">❄️ Đóng băng vạch đỏ (${COIN_SVG} 70)</span>
             <span class="meta-row-sub">Tạm dừng đếm ngược thua cuộc ở vạch đỏ trong 12 giây để kịp giải cứu hũ.</span>
           </div></div>
           <div class="meta-row"><div class="meta-row-info">
-            <span class="meta-row-title">⬆️ Nâng cấp quả (🪙80)</span>
+            <span class="meta-row-title">⬆️ Nâng cấp quả (${COIN_SVG} 80)</span>
             <span class="meta-row-sub">Nâng thẳng quả lớn nhất (dưới cấp 11) lên +1 cấp ngay lập tức.</span>
           </div></div>
           <div class="meta-row"><div class="meta-row-info">
-            <span class="meta-row-title">💣 Bom dọn nhỏ (🪙100)</span>
+            <span class="meta-row-title">💣 Bom dọn nhỏ (${COIN_SVG} 100)</span>
             <span class="meta-row-sub">Phá hủy tối đa 5 quả nhỏ (cấp 1–3) đang nằm chật hũ.</span>
           </div></div>
           <div class="meta-row"><div class="meta-row-info">
-            <span class="meta-row-title">🌈 Cầu Vồng Wild Orb (🪙120)</span>
+            <span class="meta-row-title">🌈 Cầu Vồng Wild Orb (${COIN_SVG} 120)</span>
             <span class="meta-row-sub">Biến quả trên tay thành Wild Orb: rơi xuống chạm quả nào (&lt; cấp 11) cũng ghép ngay!</span>
           </div></div>
         </div>
@@ -1419,7 +1440,7 @@ export class HudOverlay {
         this.elShakeCost.className = 'badge badge--green';
         this.elBtnShake.disabled = false;
       } else if (snap.shakeCostMode === 'coins') {
-        this.elShakeCost.textContent = `💰${snap.powerUps.shakePrice}`;
+        this.elShakeCost.textContent = `${snap.powerUps.shakePrice} Xu`;
         this.elShakeCost.className = 'badge badge--amber';
         this.elBtnShake.disabled = false;
       } else {
@@ -1429,16 +1450,16 @@ export class HudOverlay {
       }
     }
 
-    this.elBombCost.textContent = `💰${snap.powerUps.bombPrice}`;
+    this.elBombCost.textContent = `${snap.powerUps.bombPrice} Xu`;
     this.elBtnBomb.disabled = snap.isGameOver || snap.coins < snap.powerUps.bombPrice;
 
-    this.elUpgradeCost.textContent = `💰${snap.powerUps.upgradePrice}`;
+    this.elUpgradeCost.textContent = `${snap.powerUps.upgradePrice} Xu`;
     this.elBtnUpgrade.disabled = snap.isGameOver || snap.coins < snap.powerUps.upgradePrice;
 
-    this.elFreezeCost.textContent = snap.dangerFreezeSec > 0 ? `${Math.ceil(snap.dangerFreezeSec)}s` : `💰${snap.powerUps.freezePrice}`;
+    this.elFreezeCost.textContent = snap.dangerFreezeSec > 0 ? `${Math.ceil(snap.dangerFreezeSec)}s` : `${snap.powerUps.freezePrice} Xu`;
     this.elBtnFreeze.disabled = snap.isGameOver || snap.dangerFreezeSec > 0 || snap.coins < snap.powerUps.freezePrice;
 
-    this.elWildCost.textContent = snap.currentIsWild ? 'ON' : `💰${snap.powerUps.wildPrice}`;
+    this.elWildCost.textContent = snap.currentIsWild ? 'ON' : `${snap.powerUps.wildPrice} Xu`;
     this.elBtnWild.disabled = snap.isGameOver || snap.currentIsWild || snap.coins < snap.powerUps.wildPrice;
 
     this.elFloatingGift.style.display = snap.floatingGiftVisible && !snap.isGameOver ? 'inline-flex' : 'none';
@@ -1451,7 +1472,7 @@ export class HudOverlay {
       const ch = snap.challenge;
       const condTxt =
         ch.kind === 'time' ? `⏱️${Math.ceil(ch.timeLeftSec)}s` : `🎯${ch.targetValue.toLocaleString()}`;
-      const betTxt = ch.betCoins > 0 ? ` • 🪙${ch.betCoins}` : '';
+      const betTxt = ch.betCoins > 0 ? ` • Cược ${ch.betCoins} Xu` : '';
       this.elModeHudPill.textContent = `${condTxt} | ${ch.opponentAvatar} ${ch.opponentName} (${ch.opponentDifficulty}): ${ch.opponentScore.toLocaleString()}${betTxt}`;
       this.elModeHudPill.style.display = 'inline-block';
     } else if (snap.gameMode === 'blitz') {

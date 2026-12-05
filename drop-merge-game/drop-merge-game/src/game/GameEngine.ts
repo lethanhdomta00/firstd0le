@@ -660,7 +660,7 @@ export class GameEngine {
     }
     this.startNewRun(true);
     if (mode === 'challenge') {
-      const betTxt = this.challengeCfg.betCoins > 0 ? ` • Cược 🪙${this.challengeCfg.betCoins}` : '';
+      const betTxt = this.challengeCfg.betCoins > 0 ? ` • Cược ${this.challengeCfg.betCoins} Xu` : '';
       this.showToast(`⚔️ Đối thủ: ${this.opponentAvatar} ${this.opponentName} (${this.opponentDifficulty})${betTxt}`, 3.0);
     }
   }
@@ -912,8 +912,11 @@ export class GameEngine {
     }
     const tier = this.currentTier;
     const r = getTierConfig(tier).radius;
-    const clampedX = Math.max(r + 2, Math.min(balance.board.logicalWidth - r - 2, this.aimX));
-    this.world.spawnFruit(tier, clampedX, this.dropY, this.gameTimeSec, 0, 0, 0, 0, this.currentIsWild);
+    const jitterX = (Math.random() - 0.5) * 1.6;
+    const jitterVx = (Math.random() - 0.5) * 0.35;
+    const jitterAngle = (Math.random() - 0.5) * 0.18;
+    const clampedX = Math.max(r + 2, Math.min(balance.board.logicalWidth - r - 2, this.aimX + jitterX));
+    this.world.spawnFruit(tier, clampedX, this.dropY, this.gameTimeSec, jitterVx, 1.8, 0, jitterAngle, this.currentIsWild);
     this.dropsUsedInRun++;
     this.currentIsWild = this.dropsUsedInRun % 25 === 0;
     this.audio.playDrop();
@@ -1002,7 +1005,8 @@ export class GameEngine {
     const feverState = this.fever.getState();
     const str = getStrings(this.getLanguage());
 
-    this.background.render(this.ambientTimeSec, clampedDtSec, qFlags.bokehEnabled, feverState.active);
+    const ambientOn = this.settingsMgr.get().ambientEffects !== false;
+    this.background.render(this.ambientTimeSec, clampedDtSec, ambientOn, feverState.active);
 
     this.renderer.render(
       {
