@@ -9,6 +9,7 @@ import { IPlatformAdapter } from './types';
  */
 export class MockAdapter implements IPlatformAdapter {
   public readonly id = 'mock' as const;
+  public readonly supportsExternalLogin = true;
   private pauseListeners: Array<() => void> = [];
   private resumeListeners: Array<() => void> = [];
   private lang: LanguageCode = 'en';

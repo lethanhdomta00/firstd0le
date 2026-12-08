@@ -103,6 +103,16 @@ async function bootstrap(): Promise<void> {
         const finalName = engine.setPlayerName(name);
         hud.syncSettingsInputs(engine.getSettings(), finalName);
       },
+      onSignInProvider: (provider) => {
+        void engine.signInWithProvider(provider);
+      },
+      onSignInGuest: () => {
+        void engine.signInAsGuest();
+      },
+      onSignOut: () => {
+        void engine.signOutAccount();
+      },
+      onFetchGlobalLeaderboard: (mode) => engine.fetchGlobalLeaderboard(mode),
       onUiClick: () => {
         engine.unlockAudio();
         engine.playUiClick();

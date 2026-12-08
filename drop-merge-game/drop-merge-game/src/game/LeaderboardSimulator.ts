@@ -25,7 +25,7 @@ const RIVAL_POOL = [
   'Sakura99', 'MinhDrop', 'MochiCat', 'Alex_VN', 'YukiPop', 'BobaKing',
   'Kira_RU', 'SunnyBee', 'LeoFruit', 'NanaJuicy', 'Taro2026', 'ChibiMelon',
   'HanaPeach', 'LinhKiwi', 'MaxPlum', 'ViviBerry', 'OreoCat', 'Kaito88',
-  'MimiDrop', 'BaoMelon', 'Sora_JP', 'DimaPlay', 'GấuMật', 'ChanhMuối',
+  'MimiDrop', 'BaoMelon', 'Sora_JP', 'DimaPlay', 'HoneyBear', 'ZestyLime',
 ];
 
 export function generateRandomPlayerName(): string {

@@ -10,7 +10,7 @@ export interface ShopItem<T extends string> {
 }
 
 export const FRUIT_THEMES: readonly ShopItem<FruitThemeId>[] = [
-  { id: 'fruits', name: 'Trái Cây Tươi', icon: '🍉', price: 0 },
+  { id: 'fruits', name: 'Fresh Fruits', icon: '🍉', price: 0 },
   { id: 'cosmic', name: 'Cosmic Planets', icon: '🪐', price: 300 },
   { id: 'cats', name: 'Cute Cats', icon: '🐱', price: 450 },
   { id: 'bakery', name: 'Sweet Bakery', icon: '🧁', price: 600 },
@@ -18,18 +18,18 @@ export const FRUIT_THEMES: readonly ShopItem<FruitThemeId>[] = [
 ];
 
 export const JAR_FRAMES: readonly ShopItem<JarFrameId>[] = [
-  { id: 'wood', name: 'Hũ Gỗ Mật Ong', icon: '🪵', price: 0 },
-  { id: 'crystal', name: 'Hũ Pha Lê Kem', icon: '🧊', price: 300 },
-  { id: 'marble', name: 'Cẩm Thạch Vàng', icon: '🏛️', price: 500 },
-  { id: 'neon', name: 'Phi Thuyền Neon', icon: '🚀', price: 700 },
+  { id: 'wood', name: 'Honey Wood Jar', icon: '🪵', price: 0 },
+  { id: 'crystal', name: 'Cream Crystal Jar', icon: '🧊', price: 300 },
+  { id: 'marble', name: 'Golden Marble', icon: '🏛️', price: 500 },
+  { id: 'neon', name: 'Neon Spaceship', icon: '🚀', price: 700 },
 ];
 
 export const AVATAR_FRAMES: readonly ShopItem<AvatarFrameId>[] = [
-  { id: 'none', name: 'Viền Cơ Bản', icon: '⭕', price: 0 },
-  { id: 'gold', name: 'Hào Quang Vàng', icon: '🌟', price: 200 },
-  { id: 'cyan', name: 'Neon Băng Giá', icon: '💠', price: 350 },
-  { id: 'crimson', name: 'Huyết Long Rực', icon: '🔥', price: 500 },
-  { id: 'rainbow', name: 'Cầu Vồng VIP', icon: '🌈', price: 800 },
+  { id: 'none', name: 'Basic Border', icon: '⭕', price: 0 },
+  { id: 'gold', name: 'Golden Aura', icon: '🌟', price: 200 },
+  { id: 'cyan', name: 'Frost Neon', icon: '💠', price: 350 },
+  { id: 'crimson', name: 'Crimson Flame', icon: '🔥', price: 500 },
+  { id: 'rainbow', name: 'VIP Rainbow', icon: '🌈', price: 800 },
 ];
 
 export interface DailyMission {
@@ -66,9 +66,9 @@ function todayKey(): string {
 
 function createDefaultMissions(): DailyMission[] {
   return [
-    { id: 'merge15', title: 'Ghép trái cây 15 lần', target: 15, progress: 0, reward: 25, claimed: false },
-    { id: 'fever1', title: 'Kích hoạt Fever 1 lần', target: 1, progress: 0, reward: 30, claimed: false },
-    { id: 'score2000', title: 'Đạt 2.000 điểm trong 1 ván', target: 2000, progress: 0, reward: 40, claimed: false },
+    { id: 'merge15', title: 'Merge fruits 15 times', target: 15, progress: 0, reward: 25, claimed: false },
+    { id: 'fever1', title: 'Trigger Fever 1 time', target: 1, progress: 0, reward: 30, claimed: false },
+    { id: 'score2000', title: 'Reach 2,000 points in 1 run', target: 2000, progress: 0, reward: 40, claimed: false },
   ];
 }
 
@@ -196,6 +196,14 @@ export class MetaShopManager {
     this.state.activeAvatarFrame = id;
     this.save();
     return { ok: true, purchased: true };
+  }
+
+  public applyCloudPatch(patch: Partial<MetaShopState>): void {
+    this.state = {
+      ...this.state,
+      ...patch,
+    };
+    this.save();
   }
 
   private load(): MetaShopState {

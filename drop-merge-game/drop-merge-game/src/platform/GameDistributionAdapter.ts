@@ -18,6 +18,7 @@ declare global {
 
 export class GameDistributionAdapter implements IPlatformAdapter {
   public readonly id = 'gd' as const;
+  public readonly supportsExternalLogin = false;
   private pauseListeners: Array<() => void> = [];
   private resumeListeners: Array<() => void> = [];
   private rewardedReady = false;

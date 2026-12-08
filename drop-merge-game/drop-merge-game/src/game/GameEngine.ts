@@ -1,7 +1,9 @@
+import { AuthService, AuthUserProfile, OAuthProviderType } from '../auth/AuthService';
 import { AudioManager } from '../audio/AudioManager';
 import balance from '../config/balance.json';
 import { getFruitName, getStrings, LanguageCode } from '../config/i18n';
 import { getTierConfig, MAX_TIER } from '../config/tiers';
+import { CloudSyncService, CloudSyncState, GlobalLeaderboardResult } from '../core/CloudSyncService';
 import { QualityLevel, QualityManager } from '../core/QualityManager';
 import { SettingsManager, UserSettings } from '../core/SettingsManager';
 import { SAVE_SCHEMA_VERSION, SavedFruit, ScoreHistoryEntry, StorageService } from '../core/StorageService';
@@ -32,7 +34,7 @@ export interface ChallengeConfig {
   readonly betCoins: number;
 }
 
-export type OpponentDifficulty = 'Dễ' | 'Vừa' | 'Khó' | 'Siêu Khó';
+export type OpponentDifficulty = string;
 
 export interface ChallengeState {
   readonly kind: 'time' | 'target';
@@ -82,12 +84,18 @@ export interface HudSnapshot {
   readonly physics: PhysicsStats;
   readonly danger: DangerState;
   readonly toastMessage: string | null;
+  readonly supportsExternalLogin: boolean;
+  readonly authConfigured: boolean;
+  readonly authUser: AuthUserProfile | null;
+  readonly cloudSyncState: CloudSyncState;
 }
 
 export class GameEngine {
   private readonly platform: IPlatformAdapter;
   private readonly telemetry: Telemetry;
   private readonly storage = new StorageService();
+  private readonly authService = new AuthService();
+  private readonly cloudSync = new CloudSyncService();
   private readonly settingsMgr: SettingsManager;
   private readonly progression = new ProgressionManager();
   private readonly metaShop = new MetaShopManager();
@@ -125,9 +133,9 @@ export class GameEngine {
   private gameMode: GameMode = 'classic';
   private challengeCfg: ChallengeConfig = { kind: 'time', value: 60, betCoins: 0 };
   private challengeTimeLeftSec = 60;
-  private opponentName = 'Bot Siêu Cấp';
+  private opponentName = 'Bot';
   private opponentAvatar = '🤖';
-  private opponentDifficulty: OpponentDifficulty = 'Vừa';
+  private opponentDifficulty: OpponentDifficulty = 'Medium';
   private opponentSpeedMult = 1.0;
   private opponentScore = 0;
   private opponentTickSec = 1.5;
@@ -238,6 +246,175 @@ export class GameEngine {
     this.rafId = requestAnimationFrame(this.loop);
     this.platform.gameplayStart();
     this.telemetry.track('game_start', { platform: this.platform.id });
+    void this.syncCloudMeta();
+    void this.initAuthAndCloudSync();
+  }
+
+  private authUser: AuthUserProfile | null = null;
+  private cloudSyncState: CloudSyncState = 'idle';
+  private pendingGuestMerge = false;
+  private metaUpdatedAtMs = Date.now();
+
+  private async initAuthAndCloudSync(): Promise<void> {
+    if (!this.platform.supportsExternalLogin) return;
+
+    this.cloudSync.onStateChange((state) => {
+      this.cloudSyncState = state;
+      this.emitHudNow();
+    });
+
+    this.authService.onChange((user) => {
+      this.authUser = user;
+      if (user) {
+        void this.performFirebaseSync(user);
+      } else {
+        this.cloudSyncState = 'idle';
+      }
+      this.emitHudNow();
+    });
+
+    await this.authService.init(this.platform.supportsExternalLogin);
+  }
+
+  private buildLocalSnapshot() {
+    const meta = {
+      schemaVersion: SAVE_SCHEMA_VERSION,
+      playerName: this.playerName,
+      bestScore: this.bestScore,
+      coins: this.progression.getCoins(),
+      discoveredTiers: this.progression.getDiscoveredTiers(),
+      runsCompleted: this.runsCompleted,
+      highestTierEver: this.highestTierEver,
+      tutorialCompleted: this.tutorialCompleted,
+      hasReachedMega: this.hasReachedMegaEver,
+      scoreHistory: this.scoreHistory,
+    };
+    return {
+      meta,
+      shop: this.metaShop.getState(),
+      updatedAtMs: this.metaUpdatedAtMs,
+    };
+  }
+
+  private async performFirebaseSync(user: AuthUserProfile): Promise<void> {
+    const modules = this.authService.getModules();
+    if (!modules) return;
+    const merged = await this.cloudSync.syncOnSignIn(modules, user, this.buildLocalSnapshot(), {
+      mergeGuestCoins: this.pendingGuestMerge,
+    });
+    this.pendingGuestMerge = false;
+    if (!merged) return;
+
+    this.bestScore = merged.meta.bestScore;
+    this.progression.hydrate(merged.meta.coins, merged.meta.discoveredTiers);
+    this.highestTierEver = merged.meta.highestTierEver;
+    this.hasReachedMegaEver = merged.meta.hasReachedMega;
+    if (merged.meta.playerName) {
+      this.playerName = merged.meta.playerName;
+    }
+    this.metaShop.applyCloudPatch(merged.shopPatch);
+    this.storage.saveMeta(merged.meta);
+    this.emitHudNow();
+  }
+
+  public async signInWithProvider(provider: OAuthProviderType): Promise<void> {
+    if (!this.platform.supportsExternalLogin) return;
+    const str = getStrings(this.getLanguage());
+    try {
+      const outcome = await this.authService.signInWithProvider(provider);
+      if (!outcome) return;
+      this.pendingGuestMerge = outcome.mergedFromGuest;
+      this.showToast(str.toastSignedIn(outcome.user.displayName), 2.5);
+    } catch (err) {
+      console.warn('[Auth] Sign-in error:', err);
+      this.showToast(str.toastAuthError, 2.8);
+    }
+  }
+
+  public async signInAsGuest(): Promise<void> {
+    if (!this.platform.supportsExternalLogin) return;
+    const str = getStrings(this.getLanguage());
+    try {
+      const user = await this.authService.signInAsGuest();
+      if (user) {
+        this.showToast(str.toastSignedIn(str.guestBadge), 2.5);
+      }
+    } catch (err) {
+      console.warn('[Auth] Guest sign-in error:', err);
+      this.showToast(str.toastAuthError, 2.8);
+    }
+  }
+
+  public async signOutAccount(): Promise<void> {
+    if (!this.platform.supportsExternalLogin) return;
+    const str = getStrings(this.getLanguage());
+    await this.authService.signOut();
+    this.showToast(str.toastSignedOut, 2.2);
+  }
+
+  public async fetchGlobalLeaderboard(mode?: GameMode): Promise<GlobalLeaderboardResult> {
+    if (!this.platform.supportsExternalLogin) {
+      return { entries: [], playerRank: null };
+    }
+    const targetMode = mode ?? (this.gameMode === 'blitz' ? 'blitz' : 'classic');
+    return this.cloudSync.fetchGlobalLeaderboard(
+      this.authService.getModules(),
+      targetMode,
+      this.authUser?.uid ?? null,
+    );
+  }
+
+  private async syncCloudMeta(): Promise<void> {
+    try {
+      const raw = await this.platform.loadData('juicy_drop_meta_v1');
+      if (!raw) return;
+      const cloud = JSON.parse(raw) as Partial<{
+        playerName: string;
+        bestScore: number;
+        coins: number;
+        discoveredTiers: number[];
+        runsCompleted: number;
+        highestTierEver: number;
+        tutorialCompleted: boolean;
+        hasReachedMega: boolean;
+      }>;
+      let changed = false;
+      if (typeof cloud.bestScore === 'number' && cloud.bestScore > this.bestScore) {
+        this.bestScore = cloud.bestScore;
+        changed = true;
+      }
+      if (typeof cloud.coins === 'number' && cloud.coins > this.progression.getCoins()) {
+        this.progression.addCoins(cloud.coins - this.progression.getCoins());
+        changed = true;
+      }
+      if (Array.isArray(cloud.discoveredTiers)) {
+        for (const t of cloud.discoveredTiers) {
+          if (typeof t === 'number') this.progression.checkDiscovery(t);
+        }
+      }
+      if (typeof cloud.highestTierEver === 'number' && cloud.highestTierEver > this.highestTierEver) {
+        this.highestTierEver = cloud.highestTierEver;
+        changed = true;
+      }
+      if (cloud.hasReachedMega && !this.hasReachedMegaEver) {
+        this.hasReachedMegaEver = true;
+        changed = true;
+      }
+      if (cloud.tutorialCompleted && !this.tutorialCompleted) {
+        this.tutorialCompleted = true;
+        changed = true;
+      }
+      if (!this.playerName && typeof cloud.playerName === 'string' && cloud.playerName.trim()) {
+        this.playerName = cloud.playerName.trim();
+        changed = true;
+      }
+      if (changed) {
+        this.saveMeta();
+        this.emitHudNow();
+      }
+    } catch {
+      // ignore malformed cloud save
+    }
   }
 
   public stop(): void {
@@ -408,9 +585,10 @@ export class GameEngine {
    */
   public useBombPowerUp(): void {
     if (this.isGameOver || this.world.getFruits().length === 0) return;
+    const str = getStrings(this.getLanguage());
     const price = this.powerUps.getState().bombPrice;
     if (!this.progression.spendCoins(price)) {
-      this.showToast(`Cần ${price} Xu để dùng Bom!`);
+      this.showToast(str.toastNeedCoinsBomb(price));
       return;
     }
     const removed = this.world.clearSmallestFruits(3, 5);
@@ -423,7 +601,7 @@ export class GameEngine {
       }
     }
     this.telemetry.track('bomb_used', { removed });
-    this.showToast(`💣 Đã dọn ${removed} quả nhỏ!`);
+    this.showToast(str.toastBombCleared(removed));
     this.pendingAutoSave = true;
     this.autoSaveDelaySec = 0.25;
     this.emitHudNow();
@@ -434,14 +612,15 @@ export class GameEngine {
    */
   public useUpgradePowerUp(): void {
     if (this.isGameOver || this.world.getFruits().length === 0) return;
+    const str = getStrings(this.getLanguage());
     const price = this.powerUps.getState().upgradePrice;
     if (!this.progression.canAfford(price)) {
-      this.showToast(`Cần ${price} Xu để Nâng cấp!`);
+      this.showToast(str.toastNeedCoinsUpgrade(price));
       return;
     }
     const res = this.world.upgradeBestFruit(this.gameTimeSec);
     if (!res) {
-      this.showToast('Không có quả nào có thể nâng cấp!');
+      this.showToast(str.toastNoFruitToUpgrade);
       return;
     }
     this.progression.spendCoins(price);
@@ -451,7 +630,7 @@ export class GameEngine {
     }
     this.saveMeta();
     this.audio.playMerge(res.toTier, 2);
-    this.showToast(`⬆️ Nâng cấp lên cấp ${res.toTier}!`);
+    this.showToast(str.toastUpgradedTier(res.toTier));
     this.pendingAutoSave = true;
     this.autoSaveDelaySec = 0.25;
     this.emitHudNow();
@@ -473,7 +652,7 @@ export class GameEngine {
     this.progression.addCoins(50);
     this.audio.playCoin();
     this.saveMeta();
-    this.showToast('🎁 Mở rương thành công! +50 Xu!', 2.8);
+    this.showToast(str.toastChestOpened, 2.8);
     this.emitHudNow();
   }
 
@@ -485,7 +664,7 @@ export class GameEngine {
     this.progression.addCoins(20);
     this.audio.playCoin();
     this.saveMeta();
-    this.showToast('🎁 Nhận +20 Xu từ Quà Bay!', 2.6);
+    this.showToast(getStrings(this.getLanguage()).toastFloatingGift, 2.6);
     this.emitHudNow();
   }
 
@@ -494,19 +673,20 @@ export class GameEngine {
    */
   public useWildOrbPowerUp(): void {
     if (this.isGameOver) return;
+    const str = getStrings(this.getLanguage());
     if (this.currentIsWild) {
-      this.showToast('🌈 Quả trên tay đã là Cầu Vồng rồi!');
+      this.showToast(str.toastAlreadyWild);
       return;
     }
     const price = this.powerUps.getState().wildPrice;
     if (!this.progression.spendCoins(price)) {
-      this.showToast(`Cần ${price} Xu để đổi Cầu Vồng!`);
+      this.showToast(str.toastNeedCoinsWild(price));
       return;
     }
     this.currentIsWild = true;
     this.saveMeta();
     this.audio.playCoin();
-    this.showToast('🌈 Đã biến quả thành Cầu Vồng Wild Orb!', 2.6);
+    this.showToast(str.toastWildActivated, 2.6);
     this.emitHudNow();
   }
 
@@ -515,9 +695,10 @@ export class GameEngine {
    */
   public useFreezePowerUp(): void {
     if (this.isGameOver) return;
+    const str = getStrings(this.getLanguage());
     const price = this.powerUps.getState().freezePrice;
     if (!this.progression.spendCoins(price)) {
-      this.showToast(`Cần ${price} Xu để Đóng Băng vạch đỏ!`);
+      this.showToast(str.toastNeedCoinsFreeze(price));
       return;
     }
     this.dangerFreezeSec = 12;
@@ -533,7 +714,7 @@ export class GameEngine {
     };
     this.saveMeta();
     this.audio.playCoin();
-    this.showToast('❄️ Đã đóng băng vạch đỏ 12 giây!', 2.6);
+    this.showToast(str.toastFreezeActivated, 2.6);
     this.emitHudNow();
   }
 
@@ -543,7 +724,7 @@ export class GameEngine {
     this.progression.addCoins(reward);
     this.audio.playCoin();
     this.saveMeta();
-    this.showToast(`🔥 Điểm danh nhận +${reward} Xu!`, 2.6);
+    this.showToast(getStrings(this.getLanguage()).toastStreakClaimed(reward), 2.6);
     this.emitHudNow();
   }
 
@@ -553,43 +734,46 @@ export class GameEngine {
     this.progression.addCoins(reward);
     this.audio.playCoin();
     this.saveMeta();
-    this.showToast(`🎯 Hoàn thành nhiệm vụ +${reward} Xu!`, 2.6);
+    this.showToast(getStrings(this.getLanguage()).toastMissionClaimed(reward), 2.6);
     this.emitHudNow();
   }
 
   public selectOrBuyTheme(id: FruitThemeId): void {
+    const str = getStrings(this.getLanguage());
     const res = this.metaShop.selectOrBuyTheme(id, (cost) => this.progression.spendCoins(cost));
     if (!res.ok) {
-      this.showToast('Không đủ Xu để mở khóa theme này!');
+      this.showToast(str.toastNeedCoinsTheme);
       return;
     }
     this.audio.playCoin();
     this.saveMeta();
-    this.showToast(res.purchased ? '🛍️ Đã mua & trang bị theme mới!' : '✨ Đã đổi theme trái cây!');
+    this.showToast(res.purchased ? str.toastThemeBought : str.toastThemeChanged);
     this.emitHudNow();
   }
 
   public selectOrBuyFrame(id: JarFrameId): void {
+    const str = getStrings(this.getLanguage());
     const res = this.metaShop.selectOrBuyFrame(id, (cost) => this.progression.spendCoins(cost));
     if (!res.ok) {
-      this.showToast('Không đủ Xu để mở khóa khung này!');
+      this.showToast(str.toastNeedCoinsFrame);
       return;
     }
     this.audio.playCoin();
     this.saveMeta();
-    this.showToast(res.purchased ? '🛍️ Đã mua & trang bị khung mới!' : '✨ Đã đổi khung hũ!');
+    this.showToast(res.purchased ? str.toastFrameBought : str.toastFrameChanged);
     this.emitHudNow();
   }
 
   public selectOrBuyAvatarFrame(id: AvatarFrameId): void {
+    const str = getStrings(this.getLanguage());
     const res = this.metaShop.selectOrBuyAvatarFrame(id, (cost) => this.progression.spendCoins(cost));
     if (!res.ok) {
-      this.showToast('Không đủ Xu để mở khóa viền Avatar này!');
+      this.showToast(str.toastNeedCoinsAvatar);
       return;
     }
     this.audio.playCoin();
     this.saveMeta();
-    this.showToast(res.purchased ? '✨ Đã mua & trang bị viền phát sáng!' : '✨ Đã đổi viền Avatar!');
+    this.showToast(res.purchased ? str.toastAvatarBought : str.toastAvatarChanged);
     this.emitHudNow();
   }
 
@@ -667,12 +851,13 @@ export class GameEngine {
   }
 
   public setGameMode(mode: GameMode, challengeCfg?: ChallengeConfig): void {
+    const str = getStrings(this.getLanguage());
     this.gameMode = mode;
     if (challengeCfg) {
       let bet = Math.max(0, challengeCfg.betCoins);
       if (mode === 'challenge' && bet > 0 && !this.progression.spendCoins(bet)) {
         bet = 0;
-        this.showToast('Không đủ Xu cược, chuyển sang cược 0 Xu!');
+        this.showToast(str.toastBetFallback);
       }
       this.challengeCfg = { ...challengeCfg, betCoins: bet };
       if (mode === 'challenge' && bet > 0) {
@@ -681,8 +866,8 @@ export class GameEngine {
     }
     this.startNewRun(true);
     if (mode === 'challenge') {
-      const betTxt = this.challengeCfg.betCoins > 0 ? ` • Cược ${this.challengeCfg.betCoins} Xu` : '';
-      this.showToast(`⚔️ Đối thủ: ${this.opponentAvatar} ${this.opponentName} (${this.opponentDifficulty})${betTxt}`, 3.0);
+      const betTxt = this.challengeCfg.betCoins > 0 ? str.betTextFormat(this.challengeCfg.betCoins) : '';
+      this.showToast(str.toastDuelStart(this.opponentAvatar, this.opponentName, this.opponentDifficulty, betTxt), 3.0);
     }
   }
 
@@ -717,24 +902,25 @@ export class GameEngine {
     this.opponentScore = 0;
     this.opponentTickSec = 1.2;
     this.challengeResult = 'playing';
-    const opponents: readonly { name: string; icon: string; diff: OpponentDifficulty; mult: number }[] = [
-      { name: 'Gấu Trúc Chill', icon: '🐼', diff: 'Dễ', mult: 0.65 },
-      { name: 'Ếch Xanh Mơ Mộng', icon: '🐸', diff: 'Dễ', mult: 0.72 },
-      { name: 'Ong Chăm Chỉ', icon: '🐝', diff: 'Dễ', mult: 0.78 },
-      { name: 'Cáo Tốc Độ', icon: '🦊', diff: 'Vừa', mult: 1.0 },
-      { name: 'Mèo Thần Tài', icon: '🐱', diff: 'Vừa', mult: 1.05 },
-      { name: 'Cá Mập Xanh', icon: '🦈', diff: 'Vừa', mult: 1.12 },
-      { name: 'Sư Tử Vàng', icon: '🦁', diff: 'Khó', mult: 1.32 },
-      { name: 'Ninja Bóng Đêm', icon: '🥷', diff: 'Khó', mult: 1.42 },
-      { name: 'Phượng Hoàng Lửa', icon: '🐦‍🔥', diff: 'Khó', mult: 1.5 },
-      { name: 'Rồng Bão Tố', icon: '🐉', diff: 'Siêu Khó', mult: 1.75 },
-      { name: 'Vua Pixel', icon: '👾', diff: 'Siêu Khó', mult: 1.85 },
-      { name: 'Bot Tối Thượng', icon: '🤖', diff: 'Siêu Khó', mult: 2.0 },
+    const str = getStrings(this.getLanguage());
+    const opponents: readonly { idx: number; icon: string; diffIdx: 0 | 1 | 2 | 3; mult: number }[] = [
+      { idx: 0, icon: '🐼', diffIdx: 0, mult: 0.65 },
+      { idx: 1, icon: '🐸', diffIdx: 0, mult: 0.72 },
+      { idx: 2, icon: '🐝', diffIdx: 0, mult: 0.78 },
+      { idx: 3, icon: '🦊', diffIdx: 1, mult: 1.0 },
+      { idx: 4, icon: '🐱', diffIdx: 1, mult: 1.05 },
+      { idx: 5, icon: '🦈', diffIdx: 1, mult: 1.12 },
+      { idx: 6, icon: '🦁', diffIdx: 2, mult: 1.32 },
+      { idx: 7, icon: '🥷', diffIdx: 2, mult: 1.42 },
+      { idx: 8, icon: '🐦‍🔥', diffIdx: 2, mult: 1.5 },
+      { idx: 9, icon: '🐉', diffIdx: 3, mult: 1.75 },
+      { idx: 10, icon: '👾', diffIdx: 3, mult: 1.85 },
+      { idx: 11, icon: '🤖', diffIdx: 3, mult: 2.0 },
     ];
     const opp = opponents[Math.floor(Math.random() * opponents.length)] ?? opponents[3]!;
-    this.opponentName = opp.name;
+    this.opponentName = str.botNames[opp.idx] ?? `Bot #${opp.idx + 1}`;
     this.opponentAvatar = opp.icon;
-    this.opponentDifficulty = opp.diff;
+    this.opponentDifficulty = str.duelDifficulties[opp.diffIdx];
     this.opponentSpeedMult = opp.mult;
     this.dropsUsedInRun = 0;
     this.dailyCompleted = false;
@@ -889,6 +1075,16 @@ export class GameEngine {
       this.bestScore = this.score;
       void this.platform.submitScore?.(this.bestScore);
     }
+    if (this.platform.supportsExternalLogin && this.authUser && this.score > 0) {
+      const lbMode = this.gameMode === 'blitz' ? 'blitz' : 'classic';
+      void this.cloudSync.submitLeaderboardScore(
+        this.authService.getModules(),
+        this.authUser,
+        lbMode,
+        this.score,
+        this.hasReachedMegaEver ? 1 : 0,
+      );
+    }
     this.saveMeta();
   }
 
@@ -905,8 +1101,16 @@ export class GameEngine {
       hasReachedMega: this.hasReachedMegaEver,
       scoreHistory: this.scoreHistory,
     };
+    this.metaUpdatedAtMs = Date.now();
     this.storage.saveMeta(meta);
     void this.platform.saveData('juicy_drop_meta_v1', JSON.stringify(meta));
+    if (this.platform.supportsExternalLogin && this.authUser) {
+      void this.cloudSync.pushProgress(this.authService.getModules(), this.authUser, {
+        meta,
+        shop: this.metaShop.getState(),
+        updatedAtMs: this.metaUpdatedAtMs,
+      });
+    }
   }
 
   public setPointerFromClient(clientX: number, clientY: number, isTouch = false): void {
@@ -1180,7 +1384,7 @@ export class GameEngine {
           this.dailyCompleted = true;
           this.progression.addCoins(50);
           this.audio.playCoin();
-          this.showToast('🎯 Hoàn thành Daily Challenge! +50 Xu!', 3.2);
+          this.showToast(str.toastDailyCompleted, 3.2);
           this.saveMeta();
         }
 
@@ -1213,7 +1417,7 @@ export class GameEngine {
           this.audio.setFeverMode(true);
           this.metaShop.recordFever();
           this.currentIsWild = true;
-          this.showToast('🌈 Cầu Vồng Wild Orb xuất hiện!', 2.6);
+          this.showToast(str.toastWildSpawned, 2.6);
           this.background.updateTargetByProgress(this.highestTierInRun, true);
           this.telemetry.track('fever_triggered', { score: this.score });
         }
@@ -1293,18 +1497,19 @@ export class GameEngine {
       this.challengeResult =
         this.score > this.opponentScore ? 'win' : this.score < this.opponentScore ? 'lose' : 'draw';
     }
+    const str = getStrings(this.getLanguage());
     const bet = this.challengeCfg.betCoins;
     if (this.challengeResult === 'win') {
       const winCoins = bet > 0 ? bet * 2 : 60;
       this.progression.addCoins(winCoins);
       this.audio.playCoin();
-      this.showToast(`🏆 Thắng ${this.opponentAvatar} ${this.opponentName}! +${winCoins} Xu!`, 3.2);
+      this.showToast(str.toastDuelWin(this.opponentAvatar, this.opponentName, winCoins), 3.2);
     } else if (this.challengeResult === 'draw') {
       const drawCoins = bet > 0 ? bet : 25;
       this.progression.addCoins(drawCoins);
-      this.showToast(`🤝 Hòa ${this.opponentAvatar} ${this.opponentName}! +${drawCoins} Xu!`, 3.0);
+      this.showToast(str.toastDuelDraw(this.opponentAvatar, this.opponentName, drawCoins), 3.0);
     } else {
-      this.showToast(`💥 ${this.opponentAvatar} ${this.opponentName} (${this.opponentDifficulty}) đã thắng!`, 3.0);
+      this.showToast(str.toastDuelLose(this.opponentAvatar, this.opponentName, this.opponentDifficulty), 3.0);
     }
     this.triggerGameOver('challenge_end');
   }
@@ -1388,6 +1593,10 @@ export class GameEngine {
       physics: this.world.getStats(),
       danger: this.latestDanger,
       toastMessage: this.toastMessage,
+      supportsExternalLogin: this.platform.supportsExternalLogin,
+      authConfigured: this.authService.isConfigured(),
+      authUser: this.authUser,
+      cloudSyncState: this.cloudSyncState,
     });
   }
 }

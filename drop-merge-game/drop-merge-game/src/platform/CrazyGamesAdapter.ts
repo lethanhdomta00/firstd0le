@@ -3,12 +3,14 @@ import { IPlatformAdapter } from './types';
 
 interface CrazyGamesSDK {
   init(): Promise<void>;
-  game: {
-    sdkGameLoadingStart(): void;
-    sdkGameLoadingStop(): void;
-    gameplayStart(): void;
-    gameplayStop(): void;
-    happytime(): void;
+  game?: {
+    loadingStart?: () => void;
+    loadingStop?: () => void;
+    sdkGameLoadingStart?: () => void;
+    sdkGameLoadingStop?: () => void;
+    gameplayStart?: () => void;
+    gameplayStop?: () => void;
+    happytime?: () => void;
   };
   ad: {
     requestAd(
@@ -21,8 +23,8 @@ interface CrazyGamesSDK {
     ): void;
   };
   data?: {
-    getItem(key: string): string | null;
-    setItem(key: string, value: string): void;
+    getItem(key: string): string | null | Promise<string | null>;
+    setItem(key: string, value: string): void | Promise<void>;
   };
 }
 
@@ -34,6 +36,7 @@ declare global {
 
 export class CrazyGamesAdapter implements IPlatformAdapter {
   public readonly id = 'crazygames' as const;
+  public readonly supportsExternalLogin = false;
   private sdk: CrazyGamesSDK | null = null;
   private pauseListeners: Array<() => void> = [];
   private resumeListeners: Array<() => void> = [];
@@ -48,23 +51,47 @@ export class CrazyGamesAdapter implements IPlatformAdapter {
   }
 
   public loadingStart(): void {
-    this.sdk?.game.sdkGameLoadingStart();
+    try {
+      if (typeof this.sdk?.game?.loadingStart === 'function') {
+        this.sdk.game.loadingStart();
+      } else {
+        this.sdk?.game?.sdkGameLoadingStart?.();
+      }
+    } catch {
+      // ignore in basic launch
+    }
   }
 
   public loadingStop(): void {
-    this.sdk?.game.sdkGameLoadingStop();
+    try {
+      if (typeof this.sdk?.game?.loadingStop === 'function') {
+        this.sdk.game.loadingStop();
+      } else {
+        this.sdk?.game?.sdkGameLoadingStop?.();
+      }
+    } catch {
+      // ignore in basic launch
+    }
   }
 
   public markReady(): void {
-    this.sdk?.game.sdkGameLoadingStop();
+    this.loadingStop();
   }
 
   public gameplayStart(): void {
-    this.sdk?.game.gameplayStart();
+    try {
+      this.sdk?.game?.gameplayStart?.();
+    } catch {
+      // ignore
+    }
   }
 
   public gameplayStop(): void {
-    this.sdk?.game.gameplayStop();
+    try {
+      this.sdk?.game?.gameplayStop?.();
+    } catch {
+      // ignore
+    }
   }
 
   public isRewardedAvailable(): boolean {
@@ -85,6 +112,7 @@ export class CrazyGamesAdapter implements IPlatformAdapter {
       this.emitPause();
       try {
         this.sdk!.ad.requestAd('midgame', {
+          adStarted: () => this.emitPause(),
           adFinished: () => finish(),
           adError: () => finish(),
         });
@@ -107,6 +135,7 @@ export class CrazyGamesAdapter implements IPlatformAdapter {
       this.emitPause();
       try {
         this.sdk!.ad.requestAd('rewarded', {
+          adStarted: () => this.emitPause(),
           adFinished: () => finish(true),
           adError: () => finish(false),
         });
@@ -118,7 +147,7 @@ export class CrazyGamesAdapter implements IPlatformAdapter {
 
   public async saveData(key: string, data: string): Promise<void> {
     try {
-      this.sdk?.data?.setItem(key, data);
+      await Promise.resolve(this.sdk?.data?.setItem(key, data));
     } catch {
       // ignore
     }
@@ -126,7 +155,8 @@ export class CrazyGamesAdapter implements IPlatformAdapter {
 
   public async loadData(key: string): Promise<string | null> {
     try {
-      return this.sdk?.data?.getItem(key) ?? null;
+      const val = await Promise.resolve(this.sdk?.data?.getItem(key));
+      return typeof val === 'string' ? val : null;
     } catch {
       return null;
     }
@@ -146,7 +176,11 @@ export class CrazyGamesAdapter implements IPlatformAdapter {
 
   public track(event: string, _params?: Record<string, string | number | boolean>): void {
     if (event === 'mega_melon_reached') {
-      this.sdk?.game.happytime();
+      try {
+        this.sdk?.game?.happytime?.();
+      } catch {
+        // ignore
+      }
     }
   }
 

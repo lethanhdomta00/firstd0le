@@ -10,6 +10,7 @@ export interface LeaderboardEntry {
 
 export interface IPlatformAdapter {
   readonly id: PlatformId;
+  readonly supportsExternalLogin: boolean;
   init(): Promise<void>;
   loadingStart(): void;
   loadingStop(): void;

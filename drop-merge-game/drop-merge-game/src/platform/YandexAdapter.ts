@@ -45,6 +45,7 @@ const LEADERBOARD_NAME = 'juicy_drop_classic';
 
 export class YandexAdapter implements IPlatformAdapter {
   public readonly id = 'yandex' as const;
+  public readonly supportsExternalLogin = false;
   private ysdk: YandexSDK | null = null;
   private player: YandexPlayer | null = null;
   private pauseListeners: Array<() => void> = [];
