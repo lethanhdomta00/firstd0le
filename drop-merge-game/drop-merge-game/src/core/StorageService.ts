@@ -43,6 +43,8 @@ export interface SavedMeta {
   readonly bestScore: number;
   readonly coins: number;
   readonly discoveredTiers: readonly number[];
+  readonly tierMergeCounts?: Record<string, number>;
+  readonly equippedPowerUps?: readonly string[];
   readonly runsCompleted: number;
   readonly highestTierEver: number;
   readonly tutorialCompleted: boolean;
@@ -142,6 +144,8 @@ export class StorageService {
       bestScore: 0,
       coins: 0,
       discoveredTiers: [],
+      tierMergeCounts: {},
+      equippedPowerUps: ['shake', 'bomb', 'upgrade', 'freeze', 'wild'],
       runsCompleted: 0,
       highestTierEver: 1,
       tutorialCompleted: false,
@@ -164,12 +168,25 @@ export class StorageService {
       const discovered = Array.isArray(parsed.discoveredTiers)
         ? parsed.discoveredTiers.filter((n): n is number => typeof n === 'number' && n >= 1 && n <= 11)
         : [];
+      const tierMergeCounts: Record<string, number> = {};
+      if (parsed.tierMergeCounts && typeof parsed.tierMergeCounts === 'object') {
+        for (const [k, v] of Object.entries(parsed.tierMergeCounts)) {
+          if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+            tierMergeCounts[k] = Math.floor(v);
+          }
+        }
+      }
+      const equippedPowerUps = Array.isArray(parsed.equippedPowerUps)
+        ? parsed.equippedPowerUps.filter((x): x is string => typeof x === 'string').slice(0, 5)
+        : ['shake', 'bomb', 'upgrade', 'freeze', 'wild'];
       return {
         schemaVersion: SAVE_SCHEMA_VERSION,
         playerName: typeof parsed.playerName === 'string' ? parsed.playerName.trim().slice(0, 16) : '',
         bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
         coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : 0,
         discoveredTiers: discovered,
+        tierMergeCounts,
+        equippedPowerUps,
         runsCompleted: typeof parsed.runsCompleted === 'number' && parsed.runsCompleted >= 0 ? Math.floor(parsed.runsCompleted) : 0,
         highestTierEver: typeof parsed.highestTierEver === 'number' ? parsed.highestTierEver : 1,
         tutorialCompleted: Boolean(parsed.tutorialCompleted),

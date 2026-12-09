@@ -70,6 +70,18 @@ export class FeverManager {
     return false;
   }
 
+  public boostOrExtend(extendSec = 5): 'triggered' | 'extended' {
+    if (this.active) {
+      this.remainingSec = Math.min(this.durationSec + extendSec, this.remainingSec + extendSec);
+      this.chargePercent = Math.min(100, (this.remainingSec / this.durationSec) * 100);
+      return 'extended';
+    }
+    this.active = true;
+    this.remainingSec = this.durationSec;
+    this.chargePercent = 100;
+    return 'triggered';
+  }
+
   public getState(): FeverState {
     return {
       active: this.active,

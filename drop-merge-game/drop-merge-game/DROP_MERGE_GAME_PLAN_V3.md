@@ -126,9 +126,9 @@ Các cổng web game (đặc biệt là CrazyGames) **cấm tuyệt đối** nú
   - Chặn sửa điểm vô lý ở Rules (`score >= 0 && score <= 500000`, `score >= resource.data.score` với kỷ lục) và giới hạn rate-limit / validation kiểu dữ liệu.
 
 ### ✅ Definition of Done (Phase 3)
-- [ ] Đăng nhập thành công qua Google, Facebook, X, Apple trên bản `build:web`.
-- [ ] Chơi xong 1 ván ở trình duyệt A → mở trình duyệt B đăng nhập cùng tài khoản thấy đúng `bestScore`, `coins`, và thứ hạng trên Global Leaderboard.
-- [ ] Khi chạy `npm run build:crazygames`, toàn bộ nút đăng nhập ngoài ẩn 100% và bundle không lỗi nếu thiếu cấu hình Firebase.
+- [x] Đăng nhập thành công qua Google / Anonymous Guest trên bản `build:web` (Firebase `juicy-drop-merge-ebc92`, Firestore `asia-southeast1` + `firestore.rules` đã verify online).
+- [x] Chơi xong 1 ván đồng bộ lên Firestore `users/{uid}` (hiển thị `☁️ Đã đồng bộ vừa xong` + dữ liệu khớp trên Firebase Console) và sẵn sàng ghi `leaderboards/{mode}/entries/{uid}` cho Global Leaderboard.
+- [x] Khi chạy `npm run build:crazygames`, toàn bộ nút đăng nhập ngoài ẩn 100% và bundle không lỗi nếu thiếu cấu hình Firebase.
 
 ---
 

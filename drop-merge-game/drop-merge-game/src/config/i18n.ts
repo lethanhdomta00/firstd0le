@@ -192,7 +192,62 @@ export interface TranslationStrings {
   readonly signInX: string;
   readonly signInApple: string;
   readonly signInGuest: string;
+  readonly welcomeCloudCta: string;
+  readonly continueBtn: string;
+  readonly personalStatsTitle: string;
+  readonly statBest: string;
+  readonly statRuns: string;
+  readonly statMaxFruit: string;
+  readonly statBook: string;
+  readonly statStreak: string;
+  readonly recentHistoryTitle: string;
+  readonly powerSwap: string;
+  readonly powerMagnet: string;
+  readonly powerSwapTitle: string;
+  readonly powerSwapDesc: string;
+  readonly powerMagnetTitle: string;
+  readonly powerMagnetDesc: string;
+  readonly toastNeedCoinsSwap: (price: number) => string;
+  readonly toastSwapUsed: string;
+  readonly toastNeedCoinsMagnet: (price: number) => string;
+  readonly toastMagnetMerged: (fruit: string) => string;
+  readonly toastNoMagnetPair: string;
+  readonly bookMergeCount: (n: number) => string;
+  readonly bookBonusClaimed: string;
+  readonly bookFirstBonus: (coins: number) => string;
   readonly signOutBtn: string;
+  readonly powerSnipe: string;
+  readonly powerSnipeTitle: string;
+  readonly powerSnipeDesc: string;
+  readonly powerVortex: string;
+  readonly powerVortexTitle: string;
+  readonly powerVortexDesc: string;
+  readonly powerClone: string;
+  readonly powerCloneTitle: string;
+  readonly powerCloneDesc: string;
+  readonly powerFever: string;
+  readonly powerFeverTitle: string;
+  readonly powerFeverDesc: string;
+  readonly powerPurge: string;
+  readonly powerPurgeTitle: string;
+  readonly powerPurgeDesc: string;
+  readonly toastNeedCoinsGeneric: (price: number) => string;
+  readonly toastSnipeUsed: (fruit: string) => string;
+  readonly toastNoVortexPair: string;
+  readonly toastVortexUsed: string;
+  readonly toastNoFruitToClone: string;
+  readonly toastCloneUsed: (fruit: string) => string;
+  readonly toastFeverTriggered: string;
+  readonly toastFeverExtended: string;
+  readonly toastPurgeUsed: (count: number, fruit: string) => string;
+  readonly loadoutBtn: string;
+  readonly loadoutTitle: string;
+  readonly loadoutSubtitle: string;
+  readonly loadoutCount: (count: number, max: number) => string;
+  readonly loadoutMaxReached: (max: number) => string;
+  readonly loadoutMinOne: string;
+  readonly loadoutSave: string;
+  readonly loadoutReset: string;
   readonly syncStatusSynced: string;
   readonly syncStatusSyncing: string;
   readonly syncStatusOffline: string;
@@ -402,7 +457,62 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     signInX: 'Continue with X',
     signInApple: 'Continue with Apple',
     signInGuest: 'Play as Guest (Cloud)',
+    welcomeCloudCta: 'Sign in to restore & save cloud progress',
+    continueBtn: 'Continue',
+    personalStatsTitle: 'Personal Stats',
+    statBest: 'Best',
+    statRuns: 'Runs',
+    statMaxFruit: 'Best Fruit',
+    statBook: 'Discovery',
+    statStreak: 'Streak',
+    recentHistoryTitle: 'Recent Runs',
+    powerSwap: 'Swap',
+    powerMagnet: 'Magnet',
+    powerSwapTitle: 'Swap Fruit',
+    powerSwapDesc: 'Swap your held fruit with the next one in queue.',
+    powerMagnetTitle: 'Magnet Merge',
+    powerMagnetDesc: 'Pull & merge the closest pair of matching fruits on board.',
+    toastNeedCoinsSwap: (p) => `Need ${p} Coins for Swap!`,
+    toastSwapUsed: '🔄 Swapped held fruit!',
+    toastNeedCoinsMagnet: (p) => `Need ${p} Coins for Magnet!`,
+    toastMagnetMerged: (f) => `🧲 Magnet merged into ${f}!`,
+    toastNoMagnetPair: '🧲 No matching pair on board yet!',
+    bookMergeCount: (n) => `${n} merged`,
+    bookBonusClaimed: '✓ Claimed',
+    bookFirstBonus: (c) => `🎁 +${c}`,
     signOutBtn: 'Sign Out',
+    powerSnipe: 'Snipe',
+    powerSnipeTitle: 'Precision Snipe',
+    powerSnipeDesc: 'Remove the highest small fruit (tier ≤ 5) near the danger line.',
+    powerVortex: 'Vortex',
+    powerVortexTitle: 'Combo Vortex',
+    powerVortexDesc: 'Pull matching fruits closer together to spark natural merges.',
+    powerClone: 'Clone',
+    powerCloneTitle: 'Tier Clone',
+    powerCloneDesc: 'Transform your held fruit to match the highest fruit (< 11) in the jar.',
+    powerFever: 'Fever',
+    powerFeverTitle: 'Fever Boost',
+    powerFeverDesc: 'Trigger Fever Mode (2x score) instantly or extend it by +5s.',
+    powerPurge: 'Purge',
+    powerPurgeTitle: 'Tier Purge',
+    powerPurgeDesc: 'Clear all fruits of the lowest tier currently in the jar.',
+    toastNeedCoinsGeneric: (p) => `Need ${p} Juicy Coins to use this item!`,
+    toastSnipeUsed: (f) => `🎯 Sniped ${f} near the top!`,
+    toastNoVortexPair: 'Need at least 2 fruits in the jar for Vortex!',
+    toastVortexUsed: '🌀 Vortex pulled matching fruits together!',
+    toastNoFruitToClone: 'No eligible fruit in the jar to clone!',
+    toastCloneUsed: (f) => `🪞 Cloned held fruit into ${f}!`,
+    toastFeverTriggered: '🔥 Fever Boost activated (2x Score)!',
+    toastFeverExtended: '🔥 Fever Mode extended +5s!',
+    toastPurgeUsed: (n, f) => `✨ Purged ${n}× ${f} from the jar!`,
+    loadoutBtn: 'Loadout',
+    loadoutTitle: 'Item Loadout',
+    loadoutSubtitle: 'Choose up to 5 support items to bring into every match.',
+    loadoutCount: (c, m) => `Equipped: ${c}/${m}`,
+    loadoutMaxReached: (m) => `You can equip at most ${m} items!`,
+    loadoutMinOne: 'Keep at least 1 item equipped!',
+    loadoutSave: 'Save Loadout',
+    loadoutReset: 'Default (5)',
     syncStatusSynced: 'Synced just now',
     syncStatusSyncing: 'Syncing...',
     syncStatusOffline: 'Offline (saved locally)',
@@ -610,7 +720,62 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     signInX: 'Войти через X',
     signInApple: 'Войти через Apple',
     signInGuest: 'Гость (Облако)',
+    welcomeCloudCta: 'Войдите, чтобы восстановить и сохранить прогресс',
+    continueBtn: 'Продолжить',
+    personalStatsTitle: 'Личная статистика',
+    statBest: 'Рекорд',
+    statRuns: 'Игры',
+    statMaxFruit: 'Макс. плод',
+    statBook: 'Коллекция',
+    statStreak: 'Серия',
+    recentHistoryTitle: 'Недавние игры',
+    powerSwap: 'Замена',
+    powerMagnet: 'Магнит',
+    powerSwapTitle: 'Замена плода',
+    powerSwapDesc: 'Поменять текущий плод на следующий в очереди.',
+    powerMagnetTitle: 'Магнит',
+    powerMagnetDesc: 'Притянуть и объединить ближайшую пару одинаковых плодов.',
+    toastNeedCoinsSwap: (p) => `Нужно ${p} монет для Замены!`,
+    toastSwapUsed: '🔄 Плод заменён!',
+    toastNeedCoinsMagnet: (p) => `Нужно ${p} монет для Магнита!`,
+    toastMagnetMerged: (f) => `🧲 Магнит создал: ${f}!`,
+    toastNoMagnetPair: '🧲 На поле нет одинаковой пары!',
+    bookMergeCount: (n) => `Слияний: ${n}`,
+    bookBonusClaimed: '✓ Получено',
+    bookFirstBonus: (c) => `🎁 +${c}`,
     signOutBtn: 'Выйти',
+    powerSnipe: 'Снайпер',
+    powerSnipeTitle: 'Точный выстрел',
+    powerSnipeDesc: 'Убрать самый верхний мелкий плод (уровень ≤ 5) у красной линии.',
+    powerVortex: 'Вихрь',
+    powerVortexTitle: 'Вихрь комбо',
+    powerVortexDesc: 'Стянуть одинаковые плоды ближе друг к другу для цепи слияний.',
+    powerClone: 'Клон',
+    powerCloneTitle: 'Клон уровня',
+    powerCloneDesc: 'Превратить плод в руке в самый высокий плод (< 11) в банке.',
+    powerFever: 'Лихорадка',
+    powerFeverTitle: 'Усилитель Fever',
+    powerFeverDesc: 'Мгновенно запустить Fever Mode (x2 очки) или продлить на +5с.',
+    powerPurge: 'Очистка',
+    powerPurgeTitle: 'Массовая очистка',
+    powerPurgeDesc: 'Удалить все плоды самого низкого уровня в банке.',
+    toastNeedCoinsGeneric: (p) => `Нужно ${p} монет для этого предмета!`,
+    toastSnipeUsed: (f) => `🎯 Убран верхний плод: ${f}!`,
+    toastNoVortexPair: 'Для вихря нужно минимум 2 плода!',
+    toastVortexUsed: '🌀 Вихрь притянул одинаковые плоды!',
+    toastNoFruitToClone: 'В банке нет подходящего плода для клона!',
+    toastCloneUsed: (f) => `🪞 Плод в руке стал: ${f}!`,
+    toastFeverTriggered: '🔥 Fever Mode активирован (x2 очки)!',
+    toastFeverExtended: '🔥 Fever Mode продлён на +5с!',
+    toastPurgeUsed: (n, f) => `✨ Очищено ${n}× ${f}!`,
+    loadoutBtn: 'Снаряжение',
+    loadoutTitle: 'Выбор предметов',
+    loadoutSubtitle: 'Выберите до 5 предметов поддержки для каждого матча.',
+    loadoutCount: (c, m) => `Выбрано: ${c}/${m}`,
+    loadoutMaxReached: (m) => `Можно выбрать не более ${m} предметов!`,
+    loadoutMinOne: 'Оставьте хотя бы 1 предмет!',
+    loadoutSave: 'Сохранить',
+    loadoutReset: 'По умолчанию',
     syncStatusSynced: 'Синхронизировано',
     syncStatusSyncing: 'Синхронизация...',
     syncStatusOffline: 'Офлайн (сохранено локально)',
@@ -818,7 +983,62 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     signInX: 'Tiếp tục với X (Twitter)',
     signInApple: 'Tiếp tục với Apple',
     signInGuest: 'Chơi Guest (Lưu Cloud)',
+    welcomeCloudCta: 'Đăng nhập để khôi phục & lưu dữ liệu',
+    continueBtn: 'Tiếp tục',
+    personalStatsTitle: 'Thành tích cá nhân',
+    statBest: 'Kỷ lục',
+    statRuns: 'Số ván',
+    statMaxFruit: 'Quả cao nhất',
+    statBook: 'Sổ tay',
+    statStreak: 'Chuỗi ngày',
+    recentHistoryTitle: 'Lịch sử chơi gần đây',
+    powerSwap: 'Đổi quả',
+    powerMagnet: 'Nam châm',
+    powerSwapTitle: 'Đổi Quả Hiện Tại',
+    powerSwapDesc: 'Hoán đổi quả đang cầm với quả tiếp theo trong hàng chờ.',
+    powerMagnetTitle: 'Nam Châm Ghép Cặp',
+    powerMagnetDesc: 'Tự động hút & ghép 1 cặp quả cùng cấp gần nhau nhất trên bàn.',
+    toastNeedCoinsSwap: (p) => `Cần ${p} Xu để Đổi quả!`,
+    toastSwapUsed: '🔄 Đã đổi sang quả mới!',
+    toastNeedCoinsMagnet: (p) => `Cần ${p} Xu để dùng Nam châm!`,
+    toastMagnetMerged: (f) => `🧲 Nam châm đã ghép thành ${f}!`,
+    toastNoMagnetPair: '🧲 Chưa có cặp quả cùng cấp trên bàn!',
+    bookMergeCount: (n) => `Đã ghép: ${n}`,
+    bookBonusClaimed: '✓ Đã nhận',
+    bookFirstBonus: (c) => `🎁 +${c}`,
     signOutBtn: 'Đăng xuất',
+    powerSnipe: 'Bắn tỉa',
+    powerSnipeTitle: 'Bắn Tỉa Chính Xác',
+    powerSnipeDesc: 'Xóa 1 quả nhỏ (cấp ≤ 5) nằm cao nhất gần vạch nguy hiểm.',
+    powerVortex: 'Lốc xoáy',
+    powerVortexTitle: 'Lốc Xoáy Combo',
+    powerVortexDesc: 'Hút các quả cùng cấp lại gần nhau để kích thích chuỗi ghép tự nhiên.',
+    powerClone: 'Nhân bản',
+    powerCloneTitle: 'Nhân Bản Cấp Cao',
+    powerCloneDesc: 'Biến quả đang cầm thành cùng cấp với quả cao nhất (< 11) trong hũ.',
+    powerFever: 'Fever+',
+    powerFeverTitle: 'Kích Hoạt Fever',
+    powerFeverDesc: 'Kích hoạt ngay Fever Mode (x2 điểm) hoặc cộng thêm +5 giây.',
+    powerPurge: 'Quét sạch',
+    powerPurgeTitle: 'Quét Sạch Cấp Thấp',
+    powerPurgeDesc: 'Xóa toàn bộ các quả thuộc cấp nhỏ nhất đang có trong hũ.',
+    toastNeedCoinsGeneric: (p) => `Cần ${p} Juicy Xu để dùng vật phẩm này!`,
+    toastSnipeUsed: (f) => `🎯 Đã bắn hạ ${f} ở sát đỉnh hũ!`,
+    toastNoVortexPair: 'Cần ít nhất 2 quả trong hũ để tạo Lốc xoáy!',
+    toastVortexUsed: '🌀 Lốc xoáy đã hút các quả cùng cấp lại gần nhau!',
+    toastNoFruitToClone: 'Chưa có quả hợp lệ trong hũ để nhân bản!',
+    toastCloneUsed: (f) => `🪞 Đã nhân bản quả đang cầm thành ${f}!`,
+    toastFeverTriggered: '🔥 Đã kích hoạt Fever Mode (x2 điểm)!',
+    toastFeverExtended: '🔥 Đã kéo dài Fever Mode thêm +5 giây!',
+    toastPurgeUsed: (n, f) => `✨ Đã quét sạch ${n}× ${f} khỏi hũ!`,
+    loadoutBtn: 'Trang bị',
+    loadoutTitle: 'Trang Bị Vật Phẩm',
+    loadoutSubtitle: 'Chọn tối đa 5 vật phẩm hỗ trợ mang vào mỗi ván chơi.',
+    loadoutCount: (c, m) => `Đang chọn: ${c}/${m}`,
+    loadoutMaxReached: (m) => `Chỉ được mang tối đa ${m} vật phẩm!`,
+    loadoutMinOne: 'Phải giữ lại ít nhất 1 vật phẩm!',
+    loadoutSave: 'Lưu Trang Bị',
+    loadoutReset: 'Mặc định (5)',
     syncStatusSynced: 'Đã đồng bộ vừa xong',
     syncStatusSyncing: 'Đang đồng bộ...',
     syncStatusOffline: 'Ngoại tuyến (đang lưu máy)',
@@ -1026,7 +1246,62 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     signInX: '使用 X 登录',
     signInApple: '使用 Apple 登录',
     signInGuest: '游客试玩 (云端)',
+    welcomeCloudCta: '登录以恢复并保存云端进度',
+    continueBtn: '继续',
+    personalStatsTitle: '个人成就',
+    statBest: '最高分',
+    statRuns: '总局数',
+    statMaxFruit: '最高水果',
+    statBook: '图鉴',
+    statStreak: '连签',
+    recentHistoryTitle: '近期战绩',
+    powerSwap: '换果',
+    powerMagnet: '磁铁',
+    powerSwapTitle: '替换水果',
+    powerSwapDesc: '将当前手持水果与队列中的下一个水果互换。',
+    powerMagnetTitle: '磁铁合成',
+    powerMagnetDesc: '自动吸合并合成场上最近的一对同级水果。',
+    toastNeedCoinsSwap: (p) => `需要 ${p} 金币才能换果！`,
+    toastSwapUsed: '🔄 已切换水果！',
+    toastNeedCoinsMagnet: (p) => `需要 ${p} 金币才能使用磁铁！`,
+    toastMagnetMerged: (f) => `🧲 磁铁已合成为 ${f}！`,
+    toastNoMagnetPair: '🧲 场上暂无可合成的同级水果！',
+    bookMergeCount: (n) => `已合成: ${n}`,
+    bookBonusClaimed: '✓ 已领',
+    bookFirstBonus: (c) => `🎁 +${c}`,
     signOutBtn: '退出登录',
+    powerSnipe: '狙击',
+    powerSnipeTitle: '精准狙击',
+    powerSnipeDesc: '消除最靠近红线的最高处小水果（等级 ≤ 5）。',
+    powerVortex: '漩涡',
+    powerVortexTitle: '连击漩涡',
+    powerVortexDesc: '将同级水果轻柔聚拢，触发自然连锁合成。',
+    powerClone: '克隆',
+    powerCloneTitle: '高阶克隆',
+    powerCloneDesc: '将手中水果变成罐内最高等级的水果（< 11）。',
+    powerFever: '狂热',
+    powerFeverTitle: '狂热充能',
+    powerFeverDesc: '立即激活 Fever 模式（双倍积分）或延长 +5 秒。',
+    powerPurge: '净化',
+    powerPurgeTitle: '低阶净化',
+    powerPurgeDesc: '清除罐内当前最低等级的所有水果。',
+    toastNeedCoinsGeneric: (p) => `需要 ${p} 果汁币才能使用该道具！`,
+    toastSnipeUsed: (f) => `🎯 已狙击顶部的 ${f}！`,
+    toastNoVortexPair: '罐内至少需要 2 个水果才能使用漩涡！',
+    toastVortexUsed: '🌀 漩涡已聚拢同级水果！',
+    toastNoFruitToClone: '罐内没有可克隆的水果！',
+    toastCloneUsed: (f) => `🪞 已将手中水果克隆为 ${f}！`,
+    toastFeverTriggered: '🔥 已激活 Fever 模式（双倍积分）！',
+    toastFeverExtended: '🔥 Fever 模式已延长 +5 秒！',
+    toastPurgeUsed: (n, f) => `✨ 已清除 ${n} 个 ${f}！`,
+    loadoutBtn: '装备配置',
+    loadoutTitle: '道具装备栏',
+    loadoutSubtitle: '最多选择 5 个辅助道具带入每局游戏。',
+    loadoutCount: (c, m) => `已选: ${c}/${m}`,
+    loadoutMaxReached: (m) => `最多只能装备 ${m} 个道具！`,
+    loadoutMinOne: '请至少保留 1 个道具！',
+    loadoutSave: '保存配置',
+    loadoutReset: '默认 (5)',
     syncStatusSynced: '刚刚已同步',
     syncStatusSyncing: '同步中...',
     syncStatusOffline: '离线（本地保存）',

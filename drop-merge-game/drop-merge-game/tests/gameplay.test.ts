@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DangerLine } from '../src/game/DangerLine';
-import { PowerUpManager } from '../src/game/PowerUpManager';
+import { FeverManager } from '../src/game/FeverManager';
+import {
+  ALL_POWERUP_IDS,
+  DEFAULT_LOADOUT,
+  MAX_LOADOUT_SIZE,
+  PowerUpManager,
+  sanitizeLoadout,
+} from '../src/game/PowerUpManager';
+import { PhysicsWorld, type FruitState } from '../src/game/PhysicsWorld';
 import { CrazyGamesAdapter } from '../src/platform/CrazyGamesAdapter';
-import type { FruitState } from '../src/game/PhysicsWorld';
 
 function makeFruit(overrides: Partial<FruitState> = {}): FruitState {
   return {
@@ -28,6 +35,62 @@ describe('PowerUpManager', () => {
     expect(pm.consumeFreeShake()).toBe(false);
     expect(pm.getShakeCostMode(100)).toBe('coins');
     expect(pm.getShakeCostMode(20)).toBe('ad');
+  });
+
+  it('supports 12 power-ups and enforces max 5 unique items in loadout', () => {
+    expect(ALL_POWERUP_IDS.length).toBe(12);
+    expect(MAX_LOADOUT_SIZE).toBe(5);
+    expect(sanitizeLoadout([])).toEqual(DEFAULT_LOADOUT);
+    expect(sanitizeLoadout(['invalid', 'snipe', 'snipe', 'vortex', 'clone', 'fever', 'purge', 'swap'])).toEqual([
+      'snipe',
+      'vortex',
+      'clone',
+      'fever',
+      'purge',
+    ]);
+
+    const pm = new PowerUpManager();
+    pm.setLoadout(['snipe', 'fever', 'purge']);
+    expect(pm.getLoadout()).toEqual(['snipe', 'fever', 'purge']);
+    expect(pm.isEquipped('snipe')).toBe(true);
+    expect(pm.isEquipped('shake')).toBe(false);
+    expect(pm.getPrice('snipe')).toBe(65);
+    expect(pm.getPrice('vortex')).toBe(75);
+    expect(pm.getPrice('clone')).toBe(95);
+    expect(pm.getPrice('fever')).toBe(110);
+    expect(pm.getPrice('purge')).toBe(130);
+  });
+});
+
+describe('FeverManager & PhysicsWorld new Power-Ups', () => {
+  it('boostOrExtend triggers Fever Mode and extends duration when already active', () => {
+    const fm = new FeverManager();
+    expect(fm.getState().active).toBe(false);
+    expect(fm.boostOrExtend(5)).toBe('triggered');
+    expect(fm.getState().active).toBe(true);
+    expect(fm.getState().remainingSec).toBe(10);
+    fm.tick(4);
+    expect(fm.boostOrExtend(5)).toBe('extended');
+    expect(fm.getState().remainingSec).toBeCloseTo(11, 1);
+  });
+
+  it('snipe, vortex, and purge operate accurately on PhysicsWorld fruits', () => {
+    const world = new PhysicsWorld();
+    world.spawnFruit(1, 100, 450, 0);
+    world.spawnFruit(1, 220, 450, 0);
+    world.spawnFruit(2, 160, 200, 0); // highest small fruit (y=200)
+    world.spawnFruit(7, 300, 500, 0);
+
+    expect(world.applyVortexPull()).toBeGreaterThanOrEqual(2);
+
+    const sniped = world.snipeHighestSmallFruit(5);
+    expect(sniped?.tier).toBe(2);
+    expect(world.getFruits().length).toBe(3);
+
+    const purged = world.purgeLowestTierFruits();
+    expect(purged).toEqual({ tier: 1, removed: 2 });
+    expect(world.getFruits().length).toBe(1);
+    expect(world.getFruits()[0]?.tier).toBe(7);
   });
 });
 

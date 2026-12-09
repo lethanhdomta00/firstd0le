@@ -12,7 +12,11 @@ export interface FirebaseUserLike {
   readonly displayName: string | null;
   readonly photoURL: string | null;
   readonly isAnonymous: boolean;
-  readonly providerData: ReadonlyArray<{ readonly providerId?: string }>;
+  readonly providerData: ReadonlyArray<{
+    readonly providerId?: string;
+    readonly displayName?: string | null;
+    readonly photoURL?: string | null;
+  }>;
 }
 
 export interface FirebaseAuthLike {

@@ -15,14 +15,29 @@ export interface SignInOutcome {
   readonly mergedFromGuest: boolean;
 }
 
+function resolveAvatarPhotoUrl(rawUrl: string | null | undefined, providerId: string): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+  if (providerId === 'facebook.com' && trimmed.includes('graph.facebook.com') && !trimmed.includes('type=')) {
+    return `${trimmed}${trimmed.includes('?') ? '&' : '?'}type=large`;
+  }
+  return trimmed;
+}
+
 function mapFirebaseUser(u: FirebaseUserLike): AuthUserProfile {
+  const providerWithProfile = u.providerData.find((p) => Boolean(p.photoURL || p.displayName));
   const providerId = u.isAnonymous
     ? 'anonymous'
     : (u.providerData[0]?.providerId ?? 'oauth');
+  const displayName =
+    u.displayName?.trim() ||
+    providerWithProfile?.displayName?.trim() ||
+    'Player';
+  const rawPhoto = u.photoURL ?? providerWithProfile?.photoURL ?? null;
   return {
     uid: u.uid,
-    displayName: u.displayName?.trim() || 'Player',
-    photoURL: u.photoURL ?? null,
+    displayName,
+    photoURL: resolveAvatarPhotoUrl(rawPhoto, providerId),
     providerId,
     isAnonymous: u.isAnonymous,
   };

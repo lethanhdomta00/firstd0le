@@ -21,7 +21,7 @@ import {
 } from './LeaderboardSimulator';
 import { MergeResolver } from './MergeResolver';
 import { PhysicsStats, PhysicsWorld } from './PhysicsWorld';
-import { PowerUpManager, PowerUpState, ShakeCostMode } from './PowerUpManager';
+import { PowerUpId, PowerUpManager, PowerUpState, ShakeCostMode } from './PowerUpManager';
 import { ProgressionManager } from './ProgressionManager';
 import { AvatarFrameId, DailyMission, FruitThemeId, JarFrameId, MetaShopManager, MetaShopState } from './MetaShop';
 import { SpawnBag } from './SpawnBag';
@@ -61,10 +61,13 @@ export interface HudSnapshot {
   readonly currentIsWild: boolean;
   readonly dangerFreezeSec: number;
   readonly discoveredTiers: readonly number[];
+  readonly tierMergeCounts: Record<string, number>;
   readonly metaShop: Readonly<MetaShopState>;
   readonly playerName: string;
   readonly score: number;
   readonly bestScore: number;
+  readonly runsCompleted: number;
+  readonly highestTierEver: number;
   readonly coins: number;
   readonly lastEndGameCoins: number;
   readonly scoreHistory: readonly ScoreHistoryEntry[];
@@ -225,7 +228,8 @@ export class GameEngine {
     this.tutorialCompleted = meta.tutorialCompleted;
     this.hasReachedMegaEver = meta.hasReachedMega;
     this.scoreHistory = [...meta.scoreHistory];
-    this.progression.hydrate(meta.coins, meta.discoveredTiers);
+    this.progression.hydrate(meta.coins, meta.discoveredTiers, meta.tierMergeCounts ?? {});
+    this.powerUps.setLoadout(meta.equippedPowerUps);
 
     this.applySettings(this.settingsMgr.get());
 
@@ -283,6 +287,8 @@ export class GameEngine {
       bestScore: this.bestScore,
       coins: this.progression.getCoins(),
       discoveredTiers: this.progression.getDiscoveredTiers(),
+      tierMergeCounts: this.progression.getTierMergeCounts(),
+      equippedPowerUps: [...this.powerUps.getLoadout()],
       runsCompleted: this.runsCompleted,
       highestTierEver: this.highestTierEver,
       tutorialCompleted: this.tutorialCompleted,
@@ -624,6 +630,7 @@ export class GameEngine {
       return;
     }
     this.progression.spendCoins(price);
+    this.progression.recordMerge(res.toTier);
     const discovery = this.progression.checkDiscovery(res.toTier);
     if (discovery) {
       this.audio.playCoin();
@@ -631,6 +638,82 @@ export class GameEngine {
     this.saveMeta();
     this.audio.playMerge(res.toTier, 2);
     this.showToast(str.toastUpgradedTier(res.toTier));
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Swap Power-Up (Phase 4): spends 40 Juicy Coins to swap held fruit with next (or reroll if equal).
+   */
+  public useSwapPowerUp(): void {
+    if (this.isGameOver) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getState().swapPrice;
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsSwap(price));
+      return;
+    }
+    this.progression.spendCoins(price);
+    const prev = this.currentTier;
+    if (this.nextTier !== prev) {
+      this.currentTier = this.nextTier;
+      this.nextTier = prev;
+    } else {
+      let rerolled = this.spawnBag.nextTier();
+      for (let i = 0; i < 4 && rerolled === prev; i++) {
+        rerolled = this.spawnBag.nextTier();
+      }
+      this.currentTier = rerolled;
+    }
+    this.saveMeta();
+    this.audio.playCoin();
+    this.showToast(str.toastSwapUsed);
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Magnet Power-Up (Phase 4): spends 90 Juicy Coins to instantly pull & merge the closest same-tier pair.
+   */
+  public useMagnetPowerUp(): void {
+    if (this.isGameOver || this.world.getFruits().length < 2) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getState().magnetPrice;
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsMagnet(price));
+      return;
+    }
+    const res = this.world.magnetMergeNearestPair(this.gameTimeSec);
+    if (!res) {
+      this.showToast(str.toastNoMagnetPair);
+      return;
+    }
+    this.progression.spendCoins(price);
+    this.progression.recordMerge(res.toTier);
+    const pts = getTierConfig(res.toTier).mergeScore;
+    this.score += pts;
+    this.metaShop.recordScore(this.score);
+    if (this.score > this.bestScore) {
+      this.bestScore = this.score;
+    }
+    if (res.toTier > this.highestTierInRun) {
+      this.highestTierInRun = res.toTier;
+      if (res.toTier > this.highestTierEver) {
+        this.highestTierEver = res.toTier;
+      }
+    }
+    const discovery = this.progression.checkDiscovery(res.toTier);
+    if (discovery) {
+      this.audio.playCoin();
+    }
+    this.saveMeta();
+    this.audio.playMerge(res.toTier, 2);
+    if (!this.settingsMgr.get().reduceShake) {
+      this.renderer.triggerShake(6, 0.22);
+    }
+    this.showToast(str.toastMagnetMerged(getFruitName(this.getLanguage(), res.toTier)));
     this.pendingAutoSave = true;
     this.autoSaveDelaySec = 0.25;
     this.emitHudNow();
@@ -715,6 +798,186 @@ export class GameEngine {
     this.saveMeta();
     this.audio.playCoin();
     this.showToast(str.toastFreezeActivated, 2.6);
+    this.emitHudNow();
+  }
+
+  public setLoadout(ids: readonly string[]): void {
+    this.powerUps.setLoadout(ids);
+    this.saveMeta();
+    this.emitHudNow();
+  }
+
+  public usePowerUp(id: PowerUpId): void {
+    switch (id) {
+      case 'shake':
+        void this.useShakePowerUp();
+        break;
+      case 'bomb':
+        this.useBombPowerUp();
+        break;
+      case 'upgrade':
+        this.useUpgradePowerUp();
+        break;
+      case 'freeze':
+        this.useFreezePowerUp();
+        break;
+      case 'wild':
+        this.useWildOrbPowerUp();
+        break;
+      case 'swap':
+        this.useSwapPowerUp();
+        break;
+      case 'magnet':
+        this.useMagnetPowerUp();
+        break;
+      case 'snipe':
+        this.useSnipePowerUp();
+        break;
+      case 'vortex':
+        this.useVortexPowerUp();
+        break;
+      case 'clone':
+        this.useClonePowerUp();
+        break;
+      case 'fever':
+        this.useFeverPowerUp();
+        break;
+      case 'purge':
+        this.usePurgePowerUp();
+        break;
+    }
+  }
+
+  /**
+   * Snipe Power-Up (65 Xu): removes the highest-positioned small fruit (tier <= 5).
+   */
+  public useSnipePowerUp(): void {
+    if (this.isGameOver || this.world.getFruits().length === 0) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('snipe');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    const target = this.world.snipeHighestSmallFruit(5);
+    if (!target) return;
+    this.progression.spendCoins(price);
+    this.saveMeta();
+    this.audio.playShake();
+    this.showToast(str.toastSnipeUsed(getFruitName(this.getLanguage(), target.tier)));
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Vortex Power-Up (75 Xu): pulls same-tier fruits toward each other to spark natural combos.
+   */
+  public useVortexPowerUp(): void {
+    if (this.isGameOver || this.world.getFruits().length < 2) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('vortex');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    const pulled = this.world.applyVortexPull();
+    if (pulled <= 0) {
+      this.showToast(str.toastNoVortexPair);
+      return;
+    }
+    this.progression.spendCoins(price);
+    this.saveMeta();
+    this.audio.playShake();
+    if (!this.settingsMgr.get().reduceShake) {
+      this.renderer.triggerShake(5, 0.25);
+    }
+    this.showToast(str.toastVortexUsed);
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Clone Power-Up (95 Xu): matches held fruit to the highest fruit tier (< 11) in the jar.
+   */
+  public useClonePowerUp(): void {
+    if (this.isGameOver) return;
+    const str = getStrings(this.getLanguage());
+    const fruits = this.world.getFruits().filter((f) => !f.merged && !f.isWild && f.tier < 11);
+    if (fruits.length === 0) {
+      this.showToast(str.toastNoFruitToClone);
+      return;
+    }
+    const price = this.powerUps.getPrice('clone');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    let highestTier = 1;
+    for (let i = 0; i < fruits.length; i++) {
+      if (fruits[i]!.tier > highestTier) {
+        highestTier = fruits[i]!.tier;
+      }
+    }
+    this.progression.spendCoins(price);
+    this.currentTier = highestTier;
+    this.currentIsWild = false;
+    this.saveMeta();
+    this.audio.playCoin();
+    this.showToast(str.toastCloneUsed(getFruitName(this.getLanguage(), highestTier)));
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Fever Boost Power-Up (110 Xu): triggers Fever Mode immediately or extends it by 5s.
+   */
+  public useFeverPowerUp(): void {
+    if (this.isGameOver) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('fever');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    this.progression.spendCoins(price);
+    const mode = this.fever.boostOrExtend(5);
+    if (mode === 'triggered') {
+      this.audio.playFeverStart();
+      this.audio.setFeverMode(true);
+    }
+    this.saveMeta();
+    this.audio.playCoin();
+    this.showToast(mode === 'triggered' ? str.toastFeverTriggered : str.toastFeverExtended, 2.5);
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Purge Power-Up (130 Xu): clears ALL fruits of the lowest tier currently in the jar.
+   */
+  public usePurgePowerUp(): void {
+    if (this.isGameOver || this.world.getFruits().length === 0) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('purge');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    const res = this.world.purgeLowestTierFruits();
+    if (!res) return;
+    this.progression.spendCoins(price);
+    this.saveMeta();
+    this.audio.playShake();
+    if (!this.settingsMgr.get().reduceShake) {
+      this.renderer.triggerShake(8, 0.35);
+    }
+    this.showToast(str.toastPurgeUsed(res.removed, getFruitName(this.getLanguage(), res.tier)));
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
     this.emitHudNow();
   }
 
@@ -1095,6 +1358,8 @@ export class GameEngine {
       bestScore: this.bestScore,
       coins: this.progression.getCoins(),
       discoveredTiers: this.progression.getDiscoveredTiers(),
+      tierMergeCounts: this.progression.getTierMergeCounts(),
+      equippedPowerUps: [...this.powerUps.getLoadout()],
       runsCompleted: this.runsCompleted,
       highestTierEver: this.highestTierEver,
       tutorialCompleted: this.tutorialCompleted,
@@ -1395,7 +1660,8 @@ export class GameEngine {
           this.saveMeta();
         }
 
-        // First-time Discovery Coin bonus for tiers 6..11 (Section 7.1)
+        // First-time Discovery Coin bonus & merge count tracking (Phase 4)
+        this.progression.recordMerge(tierLevel);
         const discovery = this.progression.checkDiscovery(tierLevel);
         if (discovery) {
           this.audio.playCoin();
@@ -1570,10 +1836,13 @@ export class GameEngine {
       currentIsWild: this.currentIsWild,
       dangerFreezeSec: this.dangerFreezeSec,
       discoveredTiers: this.progression.getDiscoveredTiers(),
+      tierMergeCounts: this.progression.getTierMergeCounts(),
       metaShop: this.metaShop.getState(),
       playerName: this.playerName,
       score: this.score,
       bestScore: this.bestScore,
+      runsCompleted: this.runsCompleted,
+      highestTierEver: this.highestTierEver,
       coins: this.progression.getCoins(),
       lastEndGameCoins: this.lastEndGameCoins,
       scoreHistory: this.scoreHistory,

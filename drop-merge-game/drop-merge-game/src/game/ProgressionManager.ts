@@ -14,13 +14,19 @@ export interface DiscoveryReward {
 export class ProgressionManager {
   private coins = 0;
   private discoveredTiers = new Set<number>();
+  private tierMergeCounts: Record<string, number> = {};
   private readonly discoveryBonusMap = balance.economy.discoveryBonusByTier as Record<string, number>;
   private readonly scorePerCoin = balance.economy.endGameScorePerCoin;
   private readonly minEndCoins = balance.economy.endGameMinCoins;
 
-  public hydrate(coins: number, discoveredTiers: readonly number[]): void {
+  public hydrate(
+    coins: number,
+    discoveredTiers: readonly number[],
+    tierMergeCounts: Record<string, number> = {},
+  ): void {
     this.coins = Math.max(0, Math.floor(coins));
     this.discoveredTiers = new Set<number>(discoveredTiers);
+    this.tierMergeCounts = { ...tierMergeCounts };
   }
 
   public getCoins(): number {
@@ -29,6 +35,19 @@ export class ProgressionManager {
 
   public getDiscoveredTiers(): number[] {
     return Array.from(this.discoveredTiers).sort((a, b) => a - b);
+  }
+
+  public recordMerge(tier: number): void {
+    const key = String(tier);
+    this.tierMergeCounts[key] = (this.tierMergeCounts[key] ?? 0) + 1;
+  }
+
+  public getTierMergeCounts(): Record<string, number> {
+    return { ...this.tierMergeCounts };
+  }
+
+  public getDiscoveryBonus(tier: number): number {
+    return this.discoveryBonusMap[String(tier)] ?? 0;
   }
 
   public addCoins(amount: number): number {

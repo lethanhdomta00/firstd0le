@@ -60,6 +60,18 @@ async function bootstrap(): Promise<void> {
       onUseFreeze: () => {
         engine.useFreezePowerUp();
       },
+      onUseSwap: () => {
+        engine.useSwapPowerUp();
+      },
+      onUseMagnet: () => {
+        engine.useMagnetPowerUp();
+      },
+      onUsePowerUp: (id) => {
+        engine.usePowerUp(id);
+      },
+      onSetLoadout: (ids) => {
+        engine.setLoadout(ids);
+      },
       onClaimFloatingGift: () => {
         engine.claimFloatingGift();
       },

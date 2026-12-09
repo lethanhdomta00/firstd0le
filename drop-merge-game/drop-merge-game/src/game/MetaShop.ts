@@ -18,7 +18,7 @@ export const FRUIT_THEMES: readonly ShopItem<FruitThemeId>[] = [
 ];
 
 export const JAR_FRAMES: readonly ShopItem<JarFrameId>[] = [
-  { id: 'wood', name: 'Honey Wood Jar', icon: '🪵', price: 0 },
+  { id: 'wood', name: 'Honey Wood Jar', icon: '🍯', price: 0 },
   { id: 'crystal', name: 'Cream Crystal Jar', icon: '🧊', price: 300 },
   { id: 'marble', name: 'Golden Marble', icon: '🏛️', price: 500 },
   { id: 'neon', name: 'Neon Spaceship', icon: '🚀', price: 700 },
@@ -81,7 +81,13 @@ export class MetaShopManager {
   }
 
   public getState(): Readonly<MetaShopState> {
-    return this.state;
+    return {
+      ...this.state,
+      unlockedThemes: [...this.state.unlockedThemes],
+      unlockedFrames: [...this.state.unlockedFrames],
+      unlockedAvatarFrames: [...this.state.unlockedAvatarFrames],
+      missions: this.state.missions.map((m) => ({ ...m })),
+    };
   }
 
   private rolloverDayIfNeeded(): void {

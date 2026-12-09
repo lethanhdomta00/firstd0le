@@ -492,6 +492,27 @@ export class Renderer {
     const h = this.logicalHeight;
     const dangerY = balance.board.dangerLineY;
 
+    // Subtle ambient aura reacting to highest fruit tier currently on board (Phase 4)
+    let maxBoardTier = 0;
+    for (let i = 0; i < snap.fruits.length; i++) {
+      const ft = snap.fruits[i]!.tier;
+      if (ft > maxBoardTier) maxBoardTier = ft;
+    }
+    if (maxBoardTier >= 4) {
+      const auraColor = getTierConfig(maxBoardTier).color;
+      const strength = Math.min(0.18, 0.06 + (maxBoardTier - 3) * 0.015);
+      const ax = w * (0.5 + 0.18 * Math.sin(snap.timeSec * 0.55));
+      const ay = h * (0.58 + 0.12 * Math.cos(snap.timeSec * 0.42));
+      ctx.save();
+      ctx.globalAlpha = strength;
+      const grad = ctx.createRadialGradient(ax, ay, 12, ax, ay, w * 0.58);
+      grad.addColorStop(0, auraColor);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 22, w, h - 22);
+      ctx.restore();
+    }
+
     // Danger zone tint & dashed ribbon
     if (snap.danger.isInDanger) {
       const pulse = 0.08 + 0.11 * Math.abs(Math.sin(snap.timeSec * 8));

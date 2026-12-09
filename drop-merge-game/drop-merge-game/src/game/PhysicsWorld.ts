@@ -432,6 +432,48 @@ export class PhysicsWorld {
   }
 
   /**
+   * Magnet Power-Up: finds the closest same-tier pair (< 11) and merges them at their midpoint.
+   */
+  public magnetMergeNearestPair(
+    spawnTimeSec: number,
+  ): { fromTier: number; toTier: number; x: number; y: number } | null {
+    const candidates = this.fruits.filter((f) => !f.merged && !f.isWild && f.tier < 11);
+    let bestA: (typeof candidates)[number] | null = null;
+    let bestB: (typeof candidates)[number] | null = null;
+    let bestDistSq = Infinity;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const a = candidates[i]!;
+      for (let j = i + 1; j < candidates.length; j++) {
+        const b = candidates[j]!;
+        if (a.tier !== b.tier) continue;
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          bestA = a;
+          bestB = b;
+        }
+      }
+    }
+
+    if (!bestA || !bestB) return null;
+    const fromTier = bestA.tier;
+    const toTier = fromTier + 1;
+    const midX = (bestA.x + bestB.x) * 0.5;
+    const midY = (bestA.y + bestB.y) * 0.5;
+
+    this.removeFruit(bestA.id);
+    this.removeFruit(bestB.id);
+    this.spawnFruit(toTier, midX, midY, spawnTimeSec, 0, -1.2, 1.0);
+    for (let i = 0; i < this.fruits.length; i++) {
+      this.bodies.get(this.fruits[i]!.id)?.setAwake(true);
+    }
+    return { fromTier, toTier, x: midX, y: midY };
+  }
+
+  /**
    * Physical Jar Shake Power-Up: wakes all fruits and applies lively upward + lateral impulses
    * to unstick near-merges without launching fruits out of the jar!
    */
@@ -446,6 +488,84 @@ export class PhysicsWorld {
       const cur = body.getLinearVelocity();
       body.setLinearVelocity(planck.Vec2(cur.x + vx, cur.y + vy));
     }
+  }
+
+  /**
+   * Snipe Power-Up: removes the highest-positioned small fruit (tier <= maxTier),
+   * or the highest-positioned fruit overall if none <= maxTier exist.
+   */
+  public snipeHighestSmallFruit(maxTier = 5): { tier: number; x: number; y: number } | null {
+    if (this.fruits.length === 0) return null;
+    const candidates = this.fruits.filter((f) => !f.merged && !f.isWild && f.tier <= maxTier);
+    const pool = candidates.length > 0 ? candidates : this.fruits.filter((f) => !f.merged);
+    if (pool.length === 0) return null;
+    const sorted = [...pool].sort((a, b) => a.y - b.y || a.tier - b.tier);
+    const target = sorted[0]!;
+    const result = { tier: target.tier, x: target.x, y: target.y };
+    this.removeFruit(target.id);
+    for (let i = 0; i < this.fruits.length; i++) {
+      this.bodies.get(this.fruits[i]!.id)?.setAwake(true);
+    }
+    return result;
+  }
+
+  /**
+   * Vortex Power-Up: pulls same-tier fruits toward each other with a gentle swirl
+   * to trigger natural chain merges without forcing an instant merge.
+   */
+  public applyVortexPull(): number {
+    if (this.fruits.length < 2) return 0;
+    let pulled = 0;
+    for (let i = 0; i < this.fruits.length; i++) {
+      const a = this.fruits[i]!;
+      const bodyA = this.bodies.get(a.id);
+      if (!bodyA) continue;
+      let nearest: (typeof this.fruits)[number] | null = null;
+      let bestDistSq = Infinity;
+      for (let j = 0; j < this.fruits.length; j++) {
+        if (i === j) continue;
+        const b = this.fruits[j]!;
+        if (b.tier !== a.tier) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          nearest = b;
+        }
+      }
+      if (!nearest || bestDistSq < 1) continue;
+      const dist = Math.sqrt(bestDistSq);
+      const dx = (nearest.x - a.x) / dist;
+      const dy = (nearest.y - a.y) / dist;
+      bodyA.setAwake(true);
+      const cur = bodyA.getLinearVelocity();
+      bodyA.setLinearVelocity(planck.Vec2(cur.x + dx * 4.5, cur.y + dy * 3.5 + 0.8));
+      pulled++;
+    }
+    return pulled;
+  }
+
+  /**
+   * Purge Power-Up: removes all fruits of the lowest tier currently present in the jar.
+   */
+  public purgeLowestTierFruits(): { tier: number; removed: number } | null {
+    const active = this.fruits.filter((f) => !f.merged && !f.isWild);
+    if (active.length === 0) return null;
+    let minTier = active[0]!.tier;
+    for (let i = 1; i < active.length; i++) {
+      if (active[i]!.tier < minTier) {
+        minTier = active[i]!.tier;
+      }
+    }
+    const targets = active.filter((f) => f.tier === minTier);
+    for (let i = 0; i < targets.length; i++) {
+      this.removeFruit(targets[i]!.id);
+    }
+    for (let i = 0; i < this.fruits.length; i++) {
+      this.bodies.get(this.fruits[i]!.id)?.setAwake(true);
+    }
+    return { tier: minTier, removed: targets.length };
   }
 
   public applyMergePop(centerX: number, centerY: number, effectRadius: number, excludeId?: number): void {

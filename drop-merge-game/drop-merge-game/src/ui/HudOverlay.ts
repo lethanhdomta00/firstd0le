@@ -11,9 +11,25 @@ import { QualityLevel } from '../core/QualityManager';
 import { UserSettings } from '../core/SettingsManager';
 import { ScoreHistoryEntry } from '../core/StorageService';
 import { GameMode, ChallengeConfig, HudSnapshot } from '../game/GameEngine';
+import {
+  ALL_POWERUP_IDS,
+  DEFAULT_LOADOUT,
+  MAX_LOADOUT_SIZE,
+  PowerUpId,
+  PowerUpState,
+  sanitizeLoadout,
+} from '../game/PowerUpManager';
 import { clearAllLocalData, getAgeConsent, setAgeConsent } from '../core/Telemetry';
 import { AVATAR_FRAMES, AvatarFrameId, DailyMission, FRUIT_THEMES, FruitThemeId, JAR_FRAMES, JarFrameId } from '../game/MetaShop';
 import { generateRandomPlayerName, MatchComparisonResult } from '../game/LeaderboardSimulator';
+
+const OAUTH_ICONS = {
+  google: `<span class="oauth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.25 0-6-2.19-6.98-5.14H1.01v3.14C3.05 21.21 7.24 24 12 24Z"/><path fill="#FBBC05" d="M5.02 14.03c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.17H1.01A11.98 11.98 0 0 0 0 11.67c0 1.93.46 3.76 1.01 5.5l4.01-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.79 1.01 6.83l4.01 3.14C6 7.01 8.75 4.75 12 4.75Z"/></svg></span>`,
+  facebook: `<span class="oauth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#FFFFFF" d="M16.671 15.469l.532-3.469h-3.328V9.749c0-.949.465-1.874 1.956-1.874h1.513V4.922s-1.373-.234-2.686-.234c-2.741 0-4.533 1.661-4.533 4.669v2.643H7.08v3.469h3.045V23.85a12.1 12.1 0 0 0 3.75 0v-8.381h2.796Z"/></svg></span>`,
+  twitter: `<span class="oauth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></span>`,
+  apple: `<span class="oauth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg></span>`,
+  guest: `<span class="oauth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2.25c-4.14 0-7.5 2.02-7.5 4.5V20.5a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-1.75c0-2.48-3.36-4.5-7.5-4.5Z"/></svg></span>`,
+} as const;
 
 const AVATARS = [
   { id: 'fox', icon: '🦊', bg: 'linear-gradient(135deg, #f97316, #ef4444)', ring: '#fb923c' },
@@ -52,6 +68,132 @@ const AVATAR_KEY = 'juicy_drop_avatar_v1';
 
 const COIN_SVG = `<svg class="coin-svg" viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="#fbbf24" stroke="#b45309" stroke-width="1.6"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#fef08a" stroke-width="1.2"/><text x="10" y="13.5" text-anchor="middle" font-size="9" font-weight="900" fill="#78350f">$</text></svg>`;
 
+interface PowerUpUiMeta {
+  readonly emoji: string;
+  readonly svg: string;
+  readonly name: string;
+  readonly title: string;
+  readonly desc: string;
+  readonly price: number;
+}
+
+function getPowerUpUiMeta(
+  id: PowerUpId,
+  str: ReturnType<typeof getStrings>,
+  p?: PowerUpState,
+): PowerUpUiMeta {
+  switch (id) {
+    case 'shake':
+      return {
+        emoji: '⚡',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#d97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="#fef3c7"/></svg>`,
+        name: str.shake,
+        title: str.shake,
+        desc: str.powerShakeDesc,
+        price: p?.shakePrice ?? 60,
+      };
+    case 'bomb':
+      return {
+        emoji: '💣',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#92400e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="14" r="7" fill="#fef3c7"/><path d="M15.5 9.5L18 7"/><path d="M19 4l1 1m-2-2v2m3 0h-2" stroke="#ea580c"/></svg>`,
+        name: str.powerBomb,
+        title: str.powerBombTitle,
+        desc: str.powerBombDesc,
+        price: p?.bombPrice ?? 100,
+      };
+    case 'upgrade':
+      return {
+        emoji: '⬆️',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#15803d" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/><path d="M12 16V8m-3.5 3.5L12 8l3.5 3.5"/></svg>`,
+        name: str.powerUpgrade,
+        title: str.powerUpgradeTitle,
+        desc: str.powerUpgradeDesc,
+        price: p?.upgradePrice ?? 80,
+      };
+    case 'freeze':
+      return {
+        emoji: '❄️',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/><path d="M12 6v12M6.8 9l10.4 6M17.2 9L6.8 15"/></svg>`,
+        name: str.powerFreeze,
+        title: str.powerFreezeTitle,
+        desc: str.powerFreezeDesc,
+        price: p?.freezePrice ?? 70,
+      };
+    case 'wild':
+      return {
+        emoji: '🌈',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-width="2.1" stroke-linecap="round"><path d="M4 16a8 8 0 0 1 16 0" stroke="#ef4444"/><path d="M7 16a5 5 0 0 1 10 0" stroke="#f59e0b"/><path d="M10 16a2 2 0 0 1 4 0" stroke="#3b82f6"/></svg>`,
+        name: str.powerWild,
+        title: str.powerWildTitle,
+        desc: str.powerWildDesc,
+        price: p?.wildPrice ?? 120,
+      };
+    case 'swap':
+      return {
+        emoji: '🔄',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#7c3aed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="#ede9fe" stroke="#8b5cf6" stroke-width="1.5"/><path d="M8 10h8l-2.5-2.5M16 14H8l2.5 2.5"/></svg>`,
+        name: str.powerSwap,
+        title: str.powerSwapTitle,
+        desc: str.powerSwapDesc,
+        price: p?.swapPrice ?? 40,
+      };
+    case 'magnet':
+      return {
+        emoji: '🧲',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v5a6 6 0 0 0 12 0V7" fill="#fee2e2"/><path d="M6 7h3v5a3 3 0 0 0 6 0V7h3" stroke="#b91c1c"/><path d="M6 7h3M15 7h3" stroke="#64748b" stroke-width="2.6"/></svg>`,
+        name: str.powerMagnet,
+        title: str.powerMagnetTitle,
+        desc: str.powerMagnetDesc,
+        price: p?.magnetPrice ?? 90,
+      };
+    case 'snipe':
+      return {
+        emoji: '🎯',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#e11d48" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5" fill="#ffe4e6" stroke="#fb7185" stroke-width="1.5"/><circle cx="12" cy="12" r="4.2" stroke="#e11d48"/><circle cx="12" cy="12" r="1.4" fill="#e11d48" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>`,
+        name: str.powerSnipe,
+        title: str.powerSnipeTitle,
+        desc: str.powerSnipeDesc,
+        price: p?.snipePrice ?? 65,
+      };
+    case 'vortex':
+      return {
+        emoji: '🌀',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0d9488" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9" fill="#ccfbf1" stroke="#5eead4" stroke-width="1.4"/><path d="M12 12c1.5 0 2.5-1.2 2.5-2.5 0-2-2-3.2-4-3.2-3 0-4.8 2.4-4.8 5.2 0 3.6 3 6 6.5 6 3 0 5.3-1.8 6-4.5"/></svg>`,
+        name: str.powerVortex,
+        title: str.powerVortexTitle,
+        desc: str.powerVortexDesc,
+        price: p?.vortexPrice ?? 75,
+      };
+    case 'clone':
+      return {
+        emoji: '🪞',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="10" height="12" rx="3" fill="#dbeafe" stroke="#60a5fa"/><rect x="10" y="4" width="10" height="12" rx="3" fill="#eff6ff" stroke="#2563eb"/><path d="M13 10h4M15 8v4"/></svg>`,
+        name: str.powerClone,
+        title: str.powerCloneTitle,
+        desc: str.powerCloneDesc,
+        price: p?.clonePrice ?? 95,
+      };
+    case 'fever':
+      return {
+        emoji: '🔥',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#ea580c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3c.5 3.2-2 4.8-2 7.5 0 1.4 1 2.5 2.4 2.5 1.8 0 2.8-1.7 2.4-3.7 2.2 1.7 3.2 4.1 2.5 6.8-.8 3-3.4 4.9-6.3 4.9-3.6 0-6.2-2.7-6.2-6.4 0-3.4 2.4-6.3 4.8-8.7.9-.9 1.8-1.9 2.4-2.9z" fill="#ffedd5"/></svg>`,
+        name: str.powerFever,
+        title: str.powerFeverTitle,
+        desc: str.powerFeverDesc,
+        price: p?.feverPrice ?? 110,
+      };
+    case 'purge':
+      return {
+        emoji: '✨',
+        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#9333ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.2L20.5 11l-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-1.8L12 3z" fill="#f3e8ff"/><circle cx="18.5" cy="5.5" r="1.2" fill="#c084fc" stroke="none"/><circle cx="5.5" cy="18.5" r="1" fill="#c084fc" stroke="none"/></svg>`,
+        name: str.powerPurge,
+        title: str.powerPurgeTitle,
+        desc: str.powerPurgeDesc,
+        price: p?.purgePrice ?? 130,
+      };
+  }
+}
+
 export interface HudCallbacks {
   onRestart: () => void;
   onPlayAgainAfterGameOver: () => void;
@@ -60,6 +202,10 @@ export interface HudCallbacks {
   onUseUpgrade: () => void;
   onUseWild: () => void;
   onUseFreeze: () => void;
+  onUseSwap: () => void;
+  onUseMagnet: () => void;
+  onUsePowerUp: (id: PowerUpId) => void;
+  onSetLoadout: (ids: readonly PowerUpId[]) => void;
   onClaimFloatingGift: () => void;
   onOpenChestAd: () => void;
   onSelectGameMode: (mode: GameMode, challengeCfg?: ChallengeConfig) => void;
@@ -104,16 +250,15 @@ export class HudOverlay {
   private readonly elFeverFill: HTMLElement;
   private readonly elFeverLabel: HTMLElement;
   private readonly elFeverCard: HTMLElement;
-  private readonly elBtnShake: HTMLButtonElement;
-  private readonly elShakeCost: HTMLElement;
-  private readonly elBtnBomb: HTMLButtonElement;
-  private readonly elBombCost: HTMLElement;
-  private readonly elBtnUpgrade: HTMLButtonElement;
-  private readonly elUpgradeCost: HTMLElement;
-  private readonly elBtnWild: HTMLButtonElement;
-  private readonly elWildCost: HTMLElement;
-  private readonly elBtnFreeze: HTMLButtonElement;
-  private readonly elFreezeCost: HTMLElement;
+  private readonly elItemsBar: HTMLElement;
+  private readonly itemButtons = new Map<PowerUpId, { btn: HTMLButtonElement; cost: HTMLElement }>();
+  private lastLoadoutKey = '';
+  private draftLoadout: PowerUpId[] = [...DEFAULT_LOADOUT];
+  private latestPowerUpsState: PowerUpState | null = null;
+  private readonly elLoadoutModal: HTMLElement;
+  private readonly elLoadoutGrid: HTMLElement;
+  private readonly elLoadoutCount: HTMLElement;
+  private readonly elLoadoutHint: HTMLElement;
   private readonly elFloatingGift: HTMLButtonElement;
   private readonly elModeHudPill: HTMLElement;
   private selectedGameMode: GameMode = 'classic';
@@ -139,6 +284,9 @@ export class HudOverlay {
   private activeHistoryTab: 'local' | 'global' = 'local';
   private globalLeaderboardCache: GlobalLeaderboardResult | null = null;
   private readonly elBtnAccount: HTMLButtonElement;
+  private readonly elWelcomeAuthBox: HTMLElement | null;
+  private readonly elWelcomeAuthGuest: HTMLElement | null;
+  private readonly elBtnWelcomeAccount: HTMLButtonElement | null;
   private readonly elAccountModal: HTMLElement;
   private readonly elAccountBody: HTMLElement;
   private readonly elMetaModal: HTMLElement;
@@ -279,44 +427,8 @@ export class HudOverlay {
           </div>
         </main>
 
-        <!-- Support Items (Left bottom on PC / Right middle column on Mobile) -->
-        <div class="action-bar action-bar--items">
-          <button id="btn-shake" class="wood-btn item-btn wood-btn--primary" type="button" title="Shake Jar">
-            <span class="item-ico">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="currentColor" fill-opacity="0.22"/></svg>
-            </span>
-            <span class="item-name" data-i18n="shake">Rung</span>
-            <span id="shake-cost" class="badge badge--amber">FREE</span>
-          </button>
-          <button id="btn-bomb" class="wood-btn item-btn" type="button" title="Bomb">
-            <span class="item-ico">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#92400e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="14" r="7" fill="#fef3c7"/><path d="M15.5 9.5L18 7"/><path d="M19 4l1 1m-2-2v2m3 0h-2" stroke="#ea580c"/></svg>
-            </span>
-            <span class="item-name" data-i18n="powerBomb">Bomb</span>
-            <span id="bomb-cost" class="badge badge--amber">100</span>
-          </button>
-          <button id="btn-upgrade" class="wood-btn item-btn" type="button" title="Upgrade">
-            <span class="item-ico">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#15803d" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/><path d="M12 16V8m-3.5 3.5L12 8l3.5 3.5"/></svg>
-            </span>
-            <span class="item-name" data-i18n="powerUpgrade">Upgrade</span>
-            <span id="upgrade-cost" class="badge badge--amber">80</span>
-          </button>
-          <button id="btn-freeze" class="wood-btn item-btn" type="button" title="Freeze">
-            <span class="item-ico">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/><path d="M12 6v12M6.8 9l10.4 6M17.2 9L6.8 15"/></svg>
-            </span>
-            <span class="item-name" data-i18n="powerFreeze">Freeze</span>
-            <span id="freeze-cost" class="badge badge--amber">70</span>
-          </button>
-          <button id="btn-wild" class="wood-btn item-btn" type="button" title="Wild Orb">
-            <span class="item-ico">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-width="2.1" stroke-linecap="round"><path d="M4 16a8 8 0 0 1 16 0" stroke="#ef4444"/><path d="M7 16a5 5 0 0 1 10 0" stroke="#f59e0b"/><path d="M10 16a2 2 0 0 1 4 0" stroke="#3b82f6"/></svg>
-            </span>
-            <span class="item-name" data-i18n="powerWild">Wild</span>
-            <span id="wild-cost" class="badge badge--amber">120</span>
-          </button>
-        </div>
+        <!-- Support Items (Left bottom on PC / Right middle column on Mobile, up to 5 equipped) -->
+        <div id="items-bar" class="action-bar action-bar--items"></div>
 
         <!-- Right column on PC / Bottom bar on Mobile -->
         <aside class="hud-right">
@@ -329,6 +441,7 @@ export class HudOverlay {
 
           <div class="action-bar action-bar--utils">
             <button id="btn-account" class="wood-btn" type="button" style="display:none" title="Account">👤</button>
+            <button id="btn-loadout" class="wood-btn" type="button" title="Item Loadout">🎒</button>
             <button id="btn-meta" class="wood-btn" type="button" title="Shop, Missions, Book &amp; Guide">🛍️</button>
             <button id="btn-history" class="wood-btn" type="button">🏆<span class="btn-label-sm" data-i18n="topHistory">Top</span></button>
             <button id="btn-settings" class="wood-btn" type="button">⚙️</button>
@@ -483,6 +596,28 @@ export class HudOverlay {
         </div>
       </div>
 
+      <!-- Loadout Modal (Equip up to 5 of 12 Power-Ups) -->
+      <div id="loadout-modal" class="modal-backdrop" style="display:none">
+        <div class="wood-card modal-card">
+          <div class="wood-card__inner modal-inner">
+            <div class="modal-head">
+              <h2 class="modal-title">🎒 <span data-i18n="loadoutTitle">Item Loadout</span></h2>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span id="loadout-count" class="badge badge--amber">5/5</span>
+                <button id="btn-close-loadout" class="wood-btn wood-btn--icon" type="button">✕</button>
+              </div>
+            </div>
+            <p class="welcome-sub" data-i18n="loadoutSubtitle" style="margin:0 0 6px">Choose up to 5 support items to bring into every match.</p>
+            <p id="loadout-hint" class="loadout-hint" style="display:none"></p>
+            <div id="loadout-grid" class="loadout-grid modal-scroll-body"></div>
+            <div class="modal-actions-row">
+              <button id="btn-loadout-reset" class="wood-btn" type="button" data-i18n="loadoutReset">Default (5)</button>
+              <button id="btn-loadout-save" class="wood-btn wood-btn--primary" type="button" data-i18n="loadoutSave">Save Loadout</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Avatar Picker Modal (30 Avatars) -->
       <div id="avatar-modal" class="modal-backdrop" style="display:none;z-index:35">
         <div class="wood-card modal-card">
@@ -569,16 +704,17 @@ export class HudOverlay {
             />
             <div class="mode-block">
               <div class="card-kicker" id="lbl-game-mode">GAME MODE</div>
-              <div class="mode-row">
-                <button id="btn-mode-offline" class="wood-btn mode-btn is-active" type="button">
-                  🎮 Offline
-                </button>
-                <button id="btn-mode-online" class="wood-btn mode-btn mode-btn--soon" type="button">
-                  🌐 Online <span class="mode-soon-tag" id="lbl-online-soon">(Coming Soon)</span>
-                </button>
-              </div>
-              <div id="welcome-mode-note" class="mode-note" style="display:none">
-                🚧 Online mode is in development, please play Offline!
+              <div id="welcome-auth-box" class="welcome-auth-box" style="display:none">
+                <div id="welcome-auth-guest" class="welcome-auth-guest">
+                  <div class="welcome-auth-hint" data-i18n="welcomeCloudCta">Sign in to restore &amp; save cloud progress</div>
+                  <div class="welcome-oauth-row">
+                    <button class="wood-btn welcome-oauth-pill" data-welcome-oauth="google" type="button" title="Google">${OAUTH_ICONS.google}</button>
+                    <button class="wood-btn welcome-oauth-pill" data-welcome-oauth="facebook" type="button" title="Facebook">${OAUTH_ICONS.facebook}</button>
+                    <button class="wood-btn welcome-oauth-pill" data-welcome-oauth="twitter" type="button" title="X (Twitter)">${OAUTH_ICONS.twitter}</button>
+                    <button class="wood-btn welcome-oauth-pill" data-welcome-oauth="apple" type="button" title="Apple">${OAUTH_ICONS.apple}</button>
+                  </div>
+                </div>
+                <button id="btn-welcome-account" class="wood-btn welcome-cloud-btn" type="button" style="display:none"></button>
               </div>
               <div class="submode-row submode-row--4">
                 <button class="wood-btn submode-btn is-active" data-submode="classic" type="button">♾️ Classic</button>
@@ -618,7 +754,10 @@ export class HudOverlay {
           <div class="wood-card__inner modal-inner modal-center">
             <div class="go-header-row">
               <div class="modal-title modal-title--lg" data-i18n="gameOver">GAME OVER</div>
-              <span id="go-top-badge" class="badge badge--amber">Top 20%</span>
+              <div class="go-header-actions">
+                <span id="go-top-badge" class="badge badge--amber">Top 20%</span>
+                <button id="btn-close-gameover" class="wood-btn wood-btn--icon" type="button">✕</button>
+              </div>
             </div>
 
             <div class="modal-scroll-body" style="width:100%">
@@ -677,16 +816,11 @@ export class HudOverlay {
     this.elFeverFill = root.querySelector('#fever-fill') as HTMLElement;
     this.elFeverLabel = root.querySelector('#fever-label') as HTMLElement;
     this.elFeverCard = root.querySelector('#fever-card') as HTMLElement;
-    this.elBtnShake = root.querySelector('#btn-shake') as HTMLButtonElement;
-    this.elShakeCost = root.querySelector('#shake-cost') as HTMLElement;
-    this.elBtnBomb = root.querySelector('#btn-bomb') as HTMLButtonElement;
-    this.elBombCost = root.querySelector('#bomb-cost') as HTMLElement;
-    this.elBtnUpgrade = root.querySelector('#btn-upgrade') as HTMLButtonElement;
-    this.elUpgradeCost = root.querySelector('#upgrade-cost') as HTMLElement;
-    this.elBtnWild = root.querySelector('#btn-wild') as HTMLButtonElement;
-    this.elWildCost = root.querySelector('#wild-cost') as HTMLElement;
-    this.elBtnFreeze = root.querySelector('#btn-freeze') as HTMLButtonElement;
-    this.elFreezeCost = root.querySelector('#freeze-cost') as HTMLElement;
+    this.elItemsBar = root.querySelector('#items-bar') as HTMLElement;
+    this.elLoadoutModal = root.querySelector('#loadout-modal') as HTMLElement;
+    this.elLoadoutGrid = root.querySelector('#loadout-grid') as HTMLElement;
+    this.elLoadoutCount = root.querySelector('#loadout-count') as HTMLElement;
+    this.elLoadoutHint = root.querySelector('#loadout-hint') as HTMLElement;
     this.elFloatingGift = root.querySelector('#btn-floating-gift') as HTMLButtonElement;
     this.elModeHudPill = root.querySelector('#mode-hud-pill') as HTMLElement;
     this.elEvoItems = Array.from(root.querySelectorAll('.evo-item'));
@@ -708,6 +842,9 @@ export class HudOverlay {
     this.elHistoryList = root.querySelector('#history-list') as HTMLElement;
     this.elHistoryTabs = root.querySelector('#history-tabs') as HTMLElement;
     this.elBtnAccount = root.querySelector('#btn-account') as HTMLButtonElement;
+    this.elWelcomeAuthBox = root.querySelector('#welcome-auth-box') as HTMLElement | null;
+    this.elWelcomeAuthGuest = root.querySelector('#welcome-auth-guest') as HTMLElement | null;
+    this.elBtnWelcomeAccount = root.querySelector('#btn-welcome-account') as HTMLButtonElement | null;
     this.elAccountModal = root.querySelector('#account-modal') as HTMLElement;
     this.elAccountBody = root.querySelector('#account-body') as HTMLElement;
     this.elMetaModal = root.querySelector('#meta-modal') as HTMLElement;
@@ -758,7 +895,10 @@ export class HudOverlay {
       } catch {
         // ignore
       }
-      this.syncAvatarVisuals(this.latestSnap?.metaShop.activeAvatarFrame ?? 'none');
+      this.syncAvatarVisuals(
+        this.latestSnap?.metaShop.activeAvatarFrame ?? 'none',
+        this.latestSnap?.authUser?.photoURL ?? null,
+      );
       this.lastPlayerName = '';
     };
     const randomizeAvatar = () => {
@@ -807,19 +947,6 @@ export class HudOverlay {
     root.querySelector('#btn-done-avatar')?.addEventListener('click', closeAvatarModal);
     this.elAvatarModal.addEventListener('click', (e) => {
       if (e.target === this.elAvatarModal) closeAvatarModal();
-    });
-    const modeOfflineBtn = root.querySelector('#btn-mode-offline') as HTMLButtonElement | null;
-    const modeOnlineBtn = root.querySelector('#btn-mode-online') as HTMLButtonElement | null;
-    const modeNoteEl = root.querySelector('#welcome-mode-note') as HTMLElement | null;
-    modeOfflineBtn?.addEventListener('click', () => {
-      callbacks.onUiClick();
-      modeOfflineBtn.classList.add('is-active');
-      modeOnlineBtn?.classList.remove('is-active');
-      if (modeNoteEl) modeNoteEl.style.display = 'none';
-    });
-    modeOnlineBtn?.addEventListener('click', () => {
-      callbacks.onUiClick();
-      if (modeNoteEl) modeNoteEl.style.display = 'block';
     });
     const submodeBtns = Array.from(root.querySelectorAll('.submode-btn')) as HTMLButtonElement[];
     const chBox = root.querySelector('#challenge-config-box') as HTMLElement | null;
@@ -995,59 +1122,101 @@ export class HudOverlay {
       if (e.target === itemModal) closeItemModal();
     });
 
-    this.elBtnShake.addEventListener('click', () => {
+    const renderLoadoutGrid = () => {
       const str = getStrings(this.latestLang);
-      openItemDetail(
-        '⚡',
-        str.shake,
-        str.powerShakeDesc,
-        this.elShakeCost.textContent || str.free,
-        !this.elBtnShake.disabled,
-        () => callbacks.onUseShake(),
-      );
+      this.elLoadoutCount.textContent = str.loadoutCount(this.draftLoadout.length, MAX_LOADOUT_SIZE);
+      this.elLoadoutGrid.innerHTML = ALL_POWERUP_IDS.map((id) => {
+        const meta = getPowerUpUiMeta(id, str, this.latestPowerUpsState ?? undefined);
+        const selected = this.draftLoadout.includes(id);
+        const slotIdx = selected ? this.draftLoadout.indexOf(id) + 1 : 0;
+        const priceTxt = id === 'shake' ? `${str.free}/${meta.price}` : str.coinCost(meta.price);
+        return `
+          <button type="button" class="loadout-card${selected ? ' loadout-card--active' : ''}" data-powerup="${id}">
+            <div class="loadout-card__top">
+              <span class="loadout-card__ico">${meta.svg}</span>
+              <span class="badge ${selected ? 'badge--green' : 'badge--amber'}">${selected ? `#${slotIdx}` : priceTxt}</span>
+            </div>
+            <div class="loadout-card__name">${meta.name}</div>
+            <div class="loadout-card__desc">${meta.desc}</div>
+          </button>
+        `;
+      }).join('');
+
+      this.elLoadoutGrid.querySelectorAll<HTMLButtonElement>('.loadout-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          callbacks.onUiClick();
+          const id = card.dataset.powerup as PowerUpId;
+          const idx = this.draftLoadout.indexOf(id);
+          if (idx >= 0) {
+            if (this.draftLoadout.length <= 1) {
+              this.elLoadoutHint.textContent = str.loadoutMinOne;
+              this.elLoadoutHint.style.display = 'block';
+              return;
+            }
+            this.draftLoadout.splice(idx, 1);
+            this.elLoadoutHint.style.display = 'none';
+          } else {
+            if (this.draftLoadout.length >= MAX_LOADOUT_SIZE) {
+              this.elLoadoutHint.textContent = str.loadoutMaxReached(MAX_LOADOUT_SIZE);
+              this.elLoadoutHint.style.display = 'block';
+              return;
+            }
+            this.draftLoadout.push(id);
+            this.elLoadoutHint.style.display = 'none';
+          }
+          renderLoadoutGrid();
+        });
+      });
+    };
+
+    const closeLoadoutModal = () => {
+      this.elLoadoutModal.style.display = 'none';
+      this.elLoadoutHint.style.display = 'none';
+      callbacks.onCloseSettings();
+    };
+
+    root.querySelector('#btn-loadout')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      this.draftLoadout = sanitizeLoadout(this.latestPowerUpsState?.equippedPowerUps);
+      this.elLoadoutHint.style.display = 'none';
+      renderLoadoutGrid();
+      this.elLoadoutModal.style.display = 'flex';
+      callbacks.onOpenSettings();
     });
-    this.elBtnBomb.addEventListener('click', () => {
-      const str = getStrings(this.latestLang);
-      openItemDetail(
-        '💣',
-        str.powerBombTitle,
-        str.powerBombDesc,
-        this.elBombCost.textContent || str.coinCost(100),
-        !this.elBtnBomb.disabled,
-        () => callbacks.onUseBomb(),
-      );
+    root.querySelector('#btn-close-loadout')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      closeLoadoutModal();
     });
-    this.elBtnUpgrade.addEventListener('click', () => {
-      const str = getStrings(this.latestLang);
-      openItemDetail(
-        '⬆️',
-        str.powerUpgradeTitle,
-        str.powerUpgradeDesc,
-        this.elUpgradeCost.textContent || str.coinCost(80),
-        !this.elBtnUpgrade.disabled,
-        () => callbacks.onUseUpgrade(),
-      );
+    root.querySelector('#btn-loadout-reset')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      this.draftLoadout = [...DEFAULT_LOADOUT];
+      this.elLoadoutHint.style.display = 'none';
+      renderLoadoutGrid();
     });
-    this.elBtnWild.addEventListener('click', () => {
-      const str = getStrings(this.latestLang);
-      openItemDetail(
-        '🌈',
-        str.powerWildTitle,
-        str.powerWildDesc,
-        this.elWildCost.textContent || str.coinCost(120),
-        !this.elBtnWild.disabled,
-        () => callbacks.onUseWild(),
-      );
+    root.querySelector('#btn-loadout-save')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      callbacks.onSetLoadout([...this.draftLoadout]);
+      closeLoadoutModal();
     });
-    this.elBtnFreeze.addEventListener('click', () => {
+    this.elLoadoutModal.addEventListener('click', (e) => {
+      if (e.target === this.elLoadoutModal) closeLoadoutModal();
+    });
+
+    this.elItemsBar.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.item-btn');
+      if (!btn) return;
+      const id = btn.dataset.powerup as PowerUpId | undefined;
+      if (!id) return;
       const str = getStrings(this.latestLang);
+      const meta = getPowerUpUiMeta(id, str, this.latestPowerUpsState ?? undefined);
+      const costEl = this.itemButtons.get(id)?.cost;
       openItemDetail(
-        '❄️',
-        str.powerFreezeTitle,
-        str.powerFreezeDesc,
-        this.elFreezeCost.textContent || str.coinCost(70),
-        !this.elBtnFreeze.disabled,
-        () => callbacks.onUseFreeze(),
+        meta.emoji,
+        meta.title,
+        meta.desc,
+        costEl?.textContent || str.coinCost(meta.price),
+        !btn.disabled,
+        () => callbacks.onUsePowerUp(id),
       );
     });
     this.elFloatingGift.addEventListener('click', () => {
@@ -1066,6 +1235,10 @@ export class HudOverlay {
     root.querySelector('#btn-restart')?.addEventListener('click', () => {
       callbacks.onUiClick();
       callbacks.onRestart();
+    });
+    root.querySelector('#btn-close-gameover')?.addEventListener('click', () => {
+      callbacks.onUiClick();
+      this.elGameOverModal.style.display = 'none';
     });
     root.querySelector('#btn-play-again')?.addEventListener('click', () => {
       callbacks.onUiClick();
@@ -1122,6 +1295,14 @@ export class HudOverlay {
       callbacks.onCloseSettings();
     };
     this.elBtnAccount.addEventListener('click', openAccount);
+    this.elBtnWelcomeAccount?.addEventListener('click', openAccount);
+    root.querySelectorAll<HTMLButtonElement>('[data-welcome-oauth]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const provider = btn.dataset.welcomeOauth as OAuthProviderType;
+        callbacks.onUiClick();
+        callbacks.onSignInProvider(provider);
+      });
+    });
     root.querySelector('#btn-close-account')?.addEventListener('click', closeAccount);
     this.elAccountModal.addEventListener('click', (e) => {
       if (e.target === this.elAccountModal) closeAccount();
@@ -1317,11 +1498,30 @@ export class HudOverlay {
     return AVATARS.find((a) => a.id === this.avatarId) ?? AVATARS[0];
   }
 
-  private syncAvatarVisuals(frameId: AvatarFrameId = 'none'): void {
+  private syncAvatarVisuals(frameId: AvatarFrameId = 'none', photoURL: string | null = null): void {
     const av = this.getAvatar();
     const frameClasses = ['avatar-frame--none', 'avatar-frame--gold', 'avatar-frame--cyan', 'avatar-frame--crimson', 'avatar-frame--rainbow'];
+    const targetKey = photoURL ? `img:${photoURL}` : `icon:${av.id}`;
+
     [this.elWelcomeAvatar, this.elSettingsAvatar, this.elHudAvatar].forEach((el) => {
-      el.textContent = av.icon;
+      if (el.dataset.avatarKey !== targetKey) {
+        el.dataset.avatarKey = targetKey;
+        if (photoURL) {
+          el.textContent = '';
+          const img = document.createElement('img');
+          img.className = 'cool-avatar-img';
+          img.alt = '';
+          img.referrerPolicy = 'no-referrer';
+          img.src = photoURL;
+          img.onerror = () => {
+            el.dataset.avatarKey = `icon:${av.id}`;
+            el.textContent = av.icon;
+          };
+          el.appendChild(img);
+        } else {
+          el.textContent = av.icon;
+        }
+      }
       el.style.background = av.bg;
       el.style.borderColor = av.ring;
       el.classList.remove(...frameClasses);
@@ -1462,21 +1662,37 @@ export class HudOverlay {
             <span class="meta-row-title">🌈 ${str.powerWildTitle} (${COIN_SVG} 120)</span>
             <span class="meta-row-sub">${str.powerWildDesc}</span>
           </div></div>
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">🔄 ${str.powerSwapTitle} (${COIN_SVG} 40)</span>
+            <span class="meta-row-sub">${str.powerSwapDesc}</span>
+          </div></div>
+          <div class="meta-row"><div class="meta-row-info">
+            <span class="meta-row-title">🧲 ${str.powerMagnetTitle} (${COIN_SVG} 90)</span>
+            <span class="meta-row-sub">${str.powerMagnetDesc}</span>
+          </div></div>
         </div>
       `;
       return;
     }
 
-    // Discovery Book (11 tiers)
+    // Discovery Book (11 tiers): merge counts + first-time bonus badges (tiers 6..11)
     const str = getStrings(this.latestLang);
     const discovered = new Set(snap.discoveredTiers);
+    const counts = snap.tierMergeCounts;
+    const bonusByTier: Record<number, number> = { 6: 20, 7: 30, 8: 50, 9: 80, 10: 120, 11: 200 };
     const cardsHtml = TIERS.map((t) => {
       const unlocked = t.tier <= 5 || discovered.has(t.tier);
       const name = getFruitName(this.latestLang, t.tier);
+      const mergeCount = counts[String(t.tier)] ?? 0;
+      const bonus = bonusByTier[t.tier];
+      const bonusHtml = bonus
+        ? `<div class="meta-row-sub">${discovered.has(t.tier) ? str.bookBonusClaimed : str.bookFirstBonus(bonus)}</div>`
+        : '';
       return `<div class="book-card ${unlocked ? '' : 'is-locked'}">
         <span class="evo-sprite" style="width:32px;height:32px;display:inline-block;${atlasIconStyle(t.tier)}"></span>
         <div class="meta-row-title">${t.tier}. ${unlocked ? name : '???'}</div>
-        <div class="meta-row-sub">+${t.mergeScore} ${str.pointsUnit}</div>
+        <div class="meta-row-sub">+${t.mergeScore} ${str.pointsUnit} • ${str.bookMergeCount(mergeCount)}</div>
+        ${bonusHtml}
       </div>`;
     }).join('');
     this.elMetaBody.innerHTML = `<div class="book-grid">${cardsHtml}</div>`;
@@ -1564,17 +1780,18 @@ export class HudOverlay {
 
     const oauthButtonsHtml = (!user || user.isAnonymous)
       ? `<div class="oauth-btn-stack">
-          <button class="wood-btn oauth-btn oauth-btn--google" data-oauth="google" type="button" ${!snap.authConfigured ? 'disabled' : ''}>🔵 ${str.signInGoogle}</button>
-          <button class="wood-btn oauth-btn oauth-btn--facebook" data-oauth="facebook" type="button" ${!snap.authConfigured ? 'disabled' : ''}>📘 ${str.signInFacebook}</button>
-          <button class="wood-btn oauth-btn oauth-btn--x" data-oauth="twitter" type="button" ${!snap.authConfigured ? 'disabled' : ''}>✖️ ${str.signInX}</button>
-          <button class="wood-btn oauth-btn oauth-btn--apple" data-oauth="apple" type="button" ${!snap.authConfigured ? 'disabled' : ''}> ${str.signInApple}</button>
-          ${!user ? `<button id="btn-signin-guest" class="wood-btn oauth-btn" type="button" ${!snap.authConfigured ? 'disabled' : ''}>👤 ${str.signInGuest}</button>` : ''}
+          <button class="wood-btn oauth-btn oauth-btn--google" data-oauth="google" type="button" ${!snap.authConfigured ? 'disabled' : ''}>${OAUTH_ICONS.google}<span>${str.signInGoogle}</span></button>
+          <button class="wood-btn oauth-btn oauth-btn--facebook" data-oauth="facebook" type="button" ${!snap.authConfigured ? 'disabled' : ''}>${OAUTH_ICONS.facebook}<span>${str.signInFacebook}</span></button>
+          <button class="wood-btn oauth-btn oauth-btn--x" data-oauth="twitter" type="button" ${!snap.authConfigured ? 'disabled' : ''}>${OAUTH_ICONS.twitter}<span>${str.signInX}</span></button>
+          <button class="wood-btn oauth-btn oauth-btn--apple" data-oauth="apple" type="button" ${!snap.authConfigured ? 'disabled' : ''}>${OAUTH_ICONS.apple}<span>${str.signInApple}</span></button>
+          ${!user ? `<button id="btn-signin-guest" class="wood-btn oauth-btn" type="button" ${!snap.authConfigured ? 'disabled' : ''}>${OAUTH_ICONS.guest}<span>${str.signInGuest}</span></button>` : ''}
         </div>`
       : '';
 
     const signOutHtml = user
       ? `<div class="account-footer-actions">
           <button id="btn-sign-out" class="wood-btn wood-btn--soft" type="button">🚪 ${str.signOutBtn}</button>
+          <button id="btn-account-continue" class="wood-btn wood-btn--primary" type="button">▶ ${str.continueBtn}</button>
         </div>`
       : '';
 
@@ -1595,16 +1812,55 @@ export class HudOverlay {
       this.metaCallbacks.onUiClick();
       this.metaCallbacks.onSignOut();
     });
+    this.elAccountBody.querySelector('#btn-account-continue')?.addEventListener('click', () => {
+      this.metaCallbacks.onUiClick();
+      this.elAccountModal.style.display = 'none';
+    });
+  }
+
+  private renderPersonalStatsHtml(): string {
+    const snap = this.latestSnap;
+    if (!snap) return '';
+    const str = getStrings(this.latestLang);
+    const av = this.getAvatar();
+    const photo = snap.authUser?.photoURL;
+    const avatarHtml = photo
+      ? `<img class="lb-avatar-img" src="${photo}" alt="" referrerpolicy="no-referrer" />`
+      : `<span class="lb-avatar-fallback">${av.icon}</span>`;
+    const displayName = snap.authUser?.displayName || snap.playerName || 'Player';
+    const maxFruitName = getFruitName(this.latestLang, snap.highestTierEver);
+
+    return `
+      <div class="personal-stats-card">
+        <div class="personal-stats-head">
+          ${avatarHtml}
+          <div>
+            <div class="personal-stats-name">${displayName}</div>
+            <div class="personal-stats-sub">${str.personalStatsTitle}</div>
+          </div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-pill"><span class="stat-pill-val">🏆 ${snap.bestScore.toLocaleString('en-US')}</span><span class="stat-pill-lbl">${str.statBest}</span></div>
+          <div class="stat-pill"><span class="stat-pill-val">🎮 ${snap.runsCompleted.toLocaleString('en-US')}</span><span class="stat-pill-lbl">${str.statRuns}</span></div>
+          <div class="stat-pill"><span class="stat-pill-val">${maxFruitName}</span><span class="stat-pill-lbl">${str.statMaxFruit}</span></div>
+          <div class="stat-pill"><span class="stat-pill-val">📖 ${snap.discoveredTiers.length}/11</span><span class="stat-pill-lbl">${str.statBook}</span></div>
+          <div class="stat-pill"><span class="stat-pill-val">🔥 ${snap.metaShop.streakDays}d</span><span class="stat-pill-lbl">${str.statStreak}</span></div>
+          <div class="stat-pill"><span class="stat-pill-val">${COIN_SVG} ${snap.coins.toLocaleString('en-US')}</span><span class="stat-pill-lbl">${str.coins}</span></div>
+        </div>
+      </div>
+      <div class="history-section-kicker">${str.recentHistoryTitle}</div>
+    `;
   }
 
   private renderHistoryList(): void {
     const str = getStrings(this.latestLang);
+    const statsHtml = this.renderPersonalStatsHtml();
     if (this.latestHistory.length === 0) {
-      this.elHistoryList.innerHTML = `<div class="history-empty">${str.historyEmpty}</div>`;
+      this.elHistoryList.innerHTML = `${statsHtml}<div class="history-empty">${str.historyEmpty}</div>`;
       return;
     }
 
-    this.elHistoryList.innerHTML = this.latestHistory
+    const runsHtml = this.latestHistory
       .map((entry, idx) => {
         const fruitName = getFruitName(this.latestLang, entry.highestTier);
         const d = new Date(entry.timestamp);
@@ -1622,6 +1878,8 @@ export class HudOverlay {
         `;
       })
       .join('');
+
+    this.elHistoryList.innerHTML = `${statsHtml}${runsHtml}`;
   }
 
   private renderMatchComparison(comp: MatchComparisonResult): void {
@@ -1653,10 +1911,32 @@ export class HudOverlay {
       .join('');
   }
 
+  private hasMetaModalStateChanged(prev: HudSnapshot | null, next: HudSnapshot): boolean {
+    if (!prev) return true;
+    if (prev.coins !== next.coins) return true;
+    const p = prev.metaShop;
+    const n = next.metaShop;
+    if (
+      p.activeTheme !== n.activeTheme ||
+      p.activeFrame !== n.activeFrame ||
+      p.activeAvatarFrame !== n.activeAvatarFrame ||
+      p.streakClaimedToday !== n.streakClaimedToday ||
+      p.unlockedThemes.length !== n.unlockedThemes.length ||
+      p.unlockedFrames.length !== n.unlockedFrames.length ||
+      p.unlockedAvatarFrames.length !== n.unlockedAvatarFrames.length
+    ) {
+      return true;
+    }
+    return p.missions.some((m, idx) => {
+      const nm = n.missions[idx];
+      return !nm || m.claimed !== nm.claimed || m.progress !== nm.progress;
+    });
+  }
+
   public update(snap: HudSnapshot): void {
-    const prevCoins = this.latestSnap?.coins;
+    const prevSnap = this.latestSnap;
     this.latestSnap = snap;
-    if (this.elMetaModal.style.display === 'flex' && prevCoins !== snap.coins) {
+    if (this.elMetaModal.style.display === 'flex' && this.hasMetaModalStateChanged(prevSnap, snap)) {
       this.renderMetaBody();
     }
     this.latestHistory = snap.scoreHistory;
@@ -1671,12 +1951,33 @@ export class HudOverlay {
     if (snap.supportsExternalLogin) {
       this.elBtnAccount.style.display = 'inline-flex';
       this.elBtnAccount.title = snap.authUser ? snap.authUser.displayName : str.accountBtn;
+      if (this.elWelcomeAuthBox) {
+        this.elWelcomeAuthBox.style.display = 'block';
+      }
+      if (snap.authUser) {
+        if (this.elWelcomeAuthGuest) this.elWelcomeAuthGuest.style.display = 'none';
+        if (this.elBtnWelcomeAccount) {
+          this.elBtnWelcomeAccount.style.display = 'inline-flex';
+          this.elBtnWelcomeAccount.textContent = `☁️ ${snap.authUser.displayName}${snap.authUser.isAnonymous ? ` (${str.guestBadge})` : ''}`;
+        }
+      } else {
+        if (this.elWelcomeAuthGuest) {
+          this.elWelcomeAuthGuest.style.display = 'flex';
+          this.elWelcomeAuthGuest.querySelectorAll<HTMLButtonElement>('[data-welcome-oauth]').forEach((btn) => {
+            btn.disabled = !snap.authConfigured;
+          });
+        }
+        if (this.elBtnWelcomeAccount) this.elBtnWelcomeAccount.style.display = 'none';
+      }
       this.elHistoryTabs.style.display = 'flex';
       if (this.elAccountModal.style.display !== 'none') {
         this.renderAccountModal();
       }
     } else {
       this.elBtnAccount.style.display = 'none';
+      if (this.elWelcomeAuthBox) {
+        this.elWelcomeAuthBox.style.display = 'none';
+      }
       this.elHistoryTabs.style.display = 'none';
       this.elAccountModal.style.display = 'none';
     }
@@ -1744,40 +2045,72 @@ export class HudOverlay {
       }
     }
 
-    // Shake button state (cached to skip redundant DOM writes)
-    const shakeKey = `${snap.shakeCostMode}_${snap.rewardedAvailable}_${this.latestLang}`;
-    if (shakeKey !== this.lastShakeKey) {
-      this.lastShakeKey = shakeKey;
-      if (snap.shakeCostMode === 'free') {
-        this.elShakeCost.textContent = str.free;
-        this.elShakeCost.className = 'badge badge--green';
-        this.elBtnShake.disabled = false;
-      } else if (snap.shakeCostMode === 'coins') {
-        this.elShakeCost.textContent = str.coinCost(snap.powerUps.shakePrice);
-        this.elShakeCost.className = 'badge badge--amber';
-        this.elBtnShake.disabled = false;
-      } else {
-        this.elShakeCost.textContent = `🎬${str.watchAd}`;
-        this.elShakeCost.className = 'badge badge--amber';
-        this.elBtnShake.disabled = !snap.rewardedAvailable;
+    this.latestPowerUpsState = snap.powerUps;
+    const equipped = snap.powerUps.equippedPowerUps;
+    const loadoutKey = `${equipped.join(',')}_${this.latestLang}`;
+    if (loadoutKey !== this.lastLoadoutKey) {
+      this.lastLoadoutKey = loadoutKey;
+      this.lastShakeKey = '';
+      this.elItemsBar.innerHTML = equipped
+        .map((id) => {
+          const meta = getPowerUpUiMeta(id, str, snap.powerUps);
+          return `
+            <button id="btn-pu-${id}" data-powerup="${id}" class="wood-btn item-btn${id === 'shake' ? ' wood-btn--primary' : ''}" type="button" title="${meta.title}">
+              <span class="item-ico">${meta.svg}</span>
+              <span class="item-name">${meta.name}</span>
+              <span id="cost-pu-${id}" class="badge badge--amber">${meta.price}</span>
+            </button>
+          `;
+        })
+        .join('');
+      this.itemButtons.clear();
+      for (const id of equipped) {
+        const btn = this.elItemsBar.querySelector(`#btn-pu-${id}`) as HTMLButtonElement | null;
+        const cost = this.elItemsBar.querySelector(`#cost-pu-${id}`) as HTMLElement | null;
+        if (btn && cost) {
+          this.itemButtons.set(id, { btn, cost });
+        }
       }
     }
 
-    this.elBombCost.textContent = str.coinCost(snap.powerUps.bombPrice);
-    this.elBtnBomb.disabled = snap.isGameOver || snap.coins < snap.powerUps.bombPrice;
-
-    this.elUpgradeCost.textContent = str.coinCost(snap.powerUps.upgradePrice);
-    this.elBtnUpgrade.disabled = snap.isGameOver || snap.coins < snap.powerUps.upgradePrice;
-
-    this.elFreezeCost.textContent = snap.dangerFreezeSec > 0 ? `${Math.ceil(snap.dangerFreezeSec)}s` : str.coinCost(snap.powerUps.freezePrice);
-    this.elBtnFreeze.disabled = snap.isGameOver || snap.dangerFreezeSec > 0 || snap.coins < snap.powerUps.freezePrice;
-
-    this.elWildCost.textContent = snap.currentIsWild ? 'ON' : str.coinCost(snap.powerUps.wildPrice);
-    this.elBtnWild.disabled = snap.isGameOver || snap.currentIsWild || snap.coins < snap.powerUps.wildPrice;
+    for (const id of equipped) {
+      const refs = this.itemButtons.get(id);
+      if (!refs) continue;
+      if (id === 'shake') {
+        const shakeKey = `${snap.shakeCostMode}_${snap.rewardedAvailable}_${this.latestLang}`;
+        if (shakeKey !== this.lastShakeKey) {
+          this.lastShakeKey = shakeKey;
+          if (snap.shakeCostMode === 'free') {
+            refs.cost.textContent = str.free;
+            refs.cost.className = 'badge badge--green';
+            refs.btn.disabled = false;
+          } else if (snap.shakeCostMode === 'coins') {
+            refs.cost.textContent = str.coinCost(snap.powerUps.shakePrice);
+            refs.cost.className = 'badge badge--amber';
+            refs.btn.disabled = false;
+          } else {
+            refs.cost.textContent = `🎬${str.watchAd}`;
+            refs.cost.className = 'badge badge--amber';
+            refs.btn.disabled = !snap.rewardedAvailable;
+          }
+        }
+      } else if (id === 'freeze') {
+        refs.cost.textContent =
+          snap.dangerFreezeSec > 0 ? `${Math.ceil(snap.dangerFreezeSec)}s` : str.coinCost(snap.powerUps.freezePrice);
+        refs.btn.disabled = snap.isGameOver || snap.dangerFreezeSec > 0 || snap.coins < snap.powerUps.freezePrice;
+      } else if (id === 'wild') {
+        refs.cost.textContent = snap.currentIsWild ? 'ON' : str.coinCost(snap.powerUps.wildPrice);
+        refs.btn.disabled = snap.isGameOver || snap.currentIsWild || snap.coins < snap.powerUps.wildPrice;
+      } else {
+        const meta = getPowerUpUiMeta(id, str, snap.powerUps);
+        refs.cost.textContent = str.coinCost(meta.price);
+        refs.btn.disabled = snap.isGameOver || snap.coins < meta.price;
+      }
+    }
 
     this.elFloatingGift.style.display = snap.floatingGiftVisible && !snap.isGameOver ? 'inline-flex' : 'none';
 
-    this.syncAvatarVisuals(snap.metaShop.activeAvatarFrame);
+    this.syncAvatarVisuals(snap.metaShop.activeAvatarFrame, snap.authUser?.photoURL ?? null);
     if (snap.dangerFreezeSec > 0) {
       this.elModeHudPill.textContent = str.hudFreezePill(Math.ceil(snap.dangerFreezeSec));
       this.elModeHudPill.style.display = 'inline-block';

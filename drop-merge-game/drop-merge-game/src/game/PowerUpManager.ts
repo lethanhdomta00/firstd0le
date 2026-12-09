@@ -2,6 +2,55 @@ import balance from '../config/balance.json';
 
 export type ShakeCostMode = 'free' | 'coins' | 'ad';
 
+export type PowerUpId =
+  | 'shake'
+  | 'bomb'
+  | 'upgrade'
+  | 'freeze'
+  | 'wild'
+  | 'swap'
+  | 'magnet'
+  | 'snipe'
+  | 'vortex'
+  | 'clone'
+  | 'fever'
+  | 'purge';
+
+export const MAX_LOADOUT_SIZE = 5;
+
+export const ALL_POWERUP_IDS: readonly PowerUpId[] = [
+  'shake',
+  'bomb',
+  'upgrade',
+  'freeze',
+  'wild',
+  'swap',
+  'magnet',
+  'snipe',
+  'vortex',
+  'clone',
+  'fever',
+  'purge',
+];
+
+export const DEFAULT_LOADOUT: readonly PowerUpId[] = ['shake', 'bomb', 'upgrade', 'freeze', 'wild'];
+
+const VALID_POWERUP_SET = new Set<string>(ALL_POWERUP_IDS);
+
+export function sanitizeLoadout(ids?: readonly string[] | null): PowerUpId[] {
+  if (!Array.isArray(ids)) return [...DEFAULT_LOADOUT];
+  const out: PowerUpId[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (typeof id === 'string' && VALID_POWERUP_SET.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id as PowerUpId);
+      if (out.length >= MAX_LOADOUT_SIZE) break;
+    }
+  }
+  return out.length > 0 ? out : [...DEFAULT_LOADOUT];
+}
+
 export interface PowerUpState {
   readonly freeShakesLeft: number;
   readonly shakePrice: number;
@@ -9,6 +58,14 @@ export interface PowerUpState {
   readonly upgradePrice: number;
   readonly wildPrice: number;
   readonly freezePrice: number;
+  readonly swapPrice: number;
+  readonly magnetPrice: number;
+  readonly snipePrice: number;
+  readonly vortexPrice: number;
+  readonly clonePrice: number;
+  readonly feverPrice: number;
+  readonly purgePrice: number;
+  readonly equippedPowerUps: readonly PowerUpId[];
   readonly revivesLeft: number;
   readonly reviveClearRatio: number;
   readonly endCoinsDoubled: boolean;
@@ -17,6 +74,7 @@ export interface PowerUpState {
 /**
  * PowerUpManager (Section 7 & 8.1):
  * - Shake: 1st use per run is FREE; subsequent uses cost 60 Juicy Coins OR Rewarded Ad.
+ * - 12 total support items, player can equip up to 5 items in Loadout per run.
  * - Revive: up to 2 per run via Rewarded Ad; clears top 40% of fruits, keeps score.
  * - x2 Coins: once per finished run via Rewarded Ad.
  */
@@ -27,12 +85,20 @@ export class PowerUpManager {
   private readonly upgradePrice = 80;
   private readonly wildPrice = 120;
   private readonly freezePrice = 70;
+  private readonly swapPrice = 40;
+  private readonly magnetPrice = 90;
+  private readonly snipePrice = 65;
+  private readonly vortexPrice = 75;
+  private readonly clonePrice = 95;
+  private readonly feverPrice = 110;
+  private readonly purgePrice = 130;
   private readonly maxRevivePerRun = balance.economy.maxRevivePerRun;
   private readonly reviveClearRatio = balance.economy.reviveClearTopRatio;
 
   private freeShakesLeft = this.freeShakePerRun;
   private revivesUsed = 0;
   private endCoinsDoubled = false;
+  private equippedPowerUps: PowerUpId[] = [...DEFAULT_LOADOUT];
 
   public resetForNewRun(): void {
     this.freeShakesLeft = this.freeShakePerRun;
@@ -80,6 +146,48 @@ export class PowerUpManager {
     return this.revivesUsed;
   }
 
+  public setLoadout(ids?: readonly string[] | null): readonly PowerUpId[] {
+    this.equippedPowerUps = sanitizeLoadout(ids);
+    return this.getLoadout();
+  }
+
+  public getLoadout(): readonly PowerUpId[] {
+    return [...this.equippedPowerUps];
+  }
+
+  public isEquipped(id: PowerUpId): boolean {
+    return this.equippedPowerUps.includes(id);
+  }
+
+  public getPrice(id: PowerUpId): number {
+    switch (id) {
+      case 'shake':
+        return this.shakePrice;
+      case 'bomb':
+        return this.bombPrice;
+      case 'upgrade':
+        return this.upgradePrice;
+      case 'freeze':
+        return this.freezePrice;
+      case 'wild':
+        return this.wildPrice;
+      case 'swap':
+        return this.swapPrice;
+      case 'magnet':
+        return this.magnetPrice;
+      case 'snipe':
+        return this.snipePrice;
+      case 'vortex':
+        return this.vortexPrice;
+      case 'clone':
+        return this.clonePrice;
+      case 'fever':
+        return this.feverPrice;
+      case 'purge':
+        return this.purgePrice;
+    }
+  }
+
   public getState(): PowerUpState {
     return {
       freeShakesLeft: this.freeShakesLeft,
@@ -88,6 +196,14 @@ export class PowerUpManager {
       upgradePrice: this.upgradePrice,
       wildPrice: this.wildPrice,
       freezePrice: this.freezePrice,
+      swapPrice: this.swapPrice,
+      magnetPrice: this.magnetPrice,
+      snipePrice: this.snipePrice,
+      vortexPrice: this.vortexPrice,
+      clonePrice: this.clonePrice,
+      feverPrice: this.feverPrice,
+      purgePrice: this.purgePrice,
+      equippedPowerUps: [...this.equippedPowerUps],
       revivesLeft: Math.max(0, this.maxRevivePerRun - this.revivesUsed),
       reviveClearRatio: this.reviveClearRatio,
       endCoinsDoubled: this.endCoinsDoubled,
