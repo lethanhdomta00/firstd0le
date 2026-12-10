@@ -1805,6 +1805,16 @@ input[type='checkbox'] {
   width: 100%;
   gap: 6px;
 }
+.loadout-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+#loadout-modal .modal-title {
+  white-space: nowrap;
+  font-size: clamp(16px, 2.5vw, 20px);
+}
 .loadout-card__ico {
   display: inline-flex;
   align-items: center;

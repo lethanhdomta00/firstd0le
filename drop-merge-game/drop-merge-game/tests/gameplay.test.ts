@@ -37,8 +37,8 @@ describe('PowerUpManager', () => {
     expect(pm.getShakeCostMode(20)).toBe('ad');
   });
 
-  it('supports 12 power-ups and enforces max 5 unique items in loadout', () => {
-    expect(ALL_POWERUP_IDS.length).toBe(12);
+  it('supports 17 power-ups and enforces max 5 unique items in loadout', () => {
+    expect(ALL_POWERUP_IDS.length).toBe(17);
     expect(MAX_LOADOUT_SIZE).toBe(5);
     expect(sanitizeLoadout([])).toEqual(DEFAULT_LOADOUT);
     expect(sanitizeLoadout(['invalid', 'snipe', 'snipe', 'vortex', 'clone', 'fever', 'purge', 'swap'])).toEqual([
@@ -91,6 +91,34 @@ describe('FeverManager & PhysicsWorld new Power-Ups', () => {
     expect(purged).toEqual({ tier: 1, removed: 2 });
     expect(world.getFruits().length).toBe(1);
     expect(world.getFruits()[0]?.tier).toBe(7);
+  });
+
+  it('supports 17 power-ups and executes gravity, crown, prism, and shield mechanics', () => {
+    expect(ALL_POWERUP_IDS.length).toBe(17);
+    const mgr = new PowerUpManager();
+    expect(mgr.getPrice('gravity')).toBe(80);
+    expect(mgr.getPrice('crown')).toBe(140);
+    expect(mgr.getPrice('prism')).toBe(110);
+    expect(mgr.getPrice('echo')).toBe(95);
+    expect(mgr.getPrice('shield')).toBe(100);
+
+    const world = new PhysicsWorld();
+    world.spawnFruit(1, 100, 110, 0);
+    world.spawnFruit(2, 180, 300, 0);
+    world.spawnFruit(8, 250, 480, 0);
+    world.spawnFruit(9, 320, 500, 0);
+
+    expect(world.applyGravityCrush()).toBe(4);
+    expect(world.pushDownDangerFruits(120)).toBe(1);
+
+    const upgraded = world.upgradeTopFruits(1, 2);
+    expect(upgraded).toBe(2);
+    const tiersAfterCrown = world.getFruits().map((f) => f.tier).sort((a, b) => a - b);
+    expect(tiersAfterCrown).toEqual([1, 2, 9, 10]);
+
+    const shifted = world.transmuteSmallFruitsToTier(4, 2, 3);
+    expect(shifted).toBe(2);
+    expect(world.getFruits().filter((f) => f.tier === 4).length).toBe(2);
   });
 });
 

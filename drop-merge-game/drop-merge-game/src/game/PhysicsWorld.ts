@@ -568,6 +568,86 @@ export class PhysicsWorld {
     return { tier: minTier, removed: targets.length };
   }
 
+  /**
+   * Gravity Crush Power-Up: wakes all fruits and drives them sharply downward to pack gaps.
+   */
+  public applyGravityCrush(): number {
+    let affected = 0;
+    for (let i = 0; i < this.fruits.length; i++) {
+      const f = this.fruits[i]!;
+      if (f.merged) continue;
+      const body = this.bodies.get(f.id);
+      if (!body) continue;
+      body.setAwake(true);
+      const vx = (Math.random() - 0.5) * 0.9;
+      body.applyLinearImpulse(planck.Vec2(vx, 8.5 + f.radius * 0.14), body.getWorldCenter(), true);
+      affected++;
+    }
+    return affected;
+  }
+
+  /**
+   * Crown Power-Up: upgrades up to `count` highest-tier fruits (< 11) by +1 tier.
+   */
+  public upgradeTopFruits(spawnTimeSec: number, count = 2): number {
+    const upgradable = this.fruits
+      .filter((f) => !f.merged && !f.isWild && f.tier < 11)
+      .sort((a, b) => b.tier - a.tier || a.y - b.y)
+      .slice(0, count);
+
+    if (upgradable.length === 0) return 0;
+    for (let i = 0; i < upgradable.length; i++) {
+      const t = upgradable[i]!;
+      this.removeFruit(t.id);
+      this.spawnFruit(t.tier + 1, t.x, t.y, spawnTimeSec, 0, -1, 1.0);
+    }
+    for (let i = 0; i < this.fruits.length; i++) {
+      this.bodies.get(this.fruits[i]!.id)?.setAwake(true);
+    }
+    return upgradable.length;
+  }
+
+  /**
+   * Prism Power-Up: transmutes up to `maxCount` small fruits (tier <= 4) to `targetTier` (capped at 6).
+   */
+  public transmuteSmallFruitsToTier(targetTier: number, spawnTimeSec: number, maxCount = 3): number {
+    const clampedTarget = Math.max(1, Math.min(6, targetTier));
+    const candidates = this.fruits
+      .filter((f) => !f.merged && !f.isWild && f.tier <= 4 && f.tier !== clampedTarget)
+      .sort((a, b) => a.y - b.y)
+      .slice(0, maxCount);
+
+    if (candidates.length === 0) return 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i]!;
+      this.removeFruit(c.id);
+      this.spawnFruit(clampedTarget, c.x, c.y, spawnTimeSec, 0, -0.8, 1.0);
+    }
+    for (let i = 0; i < this.fruits.length; i++) {
+      this.bodies.get(this.fruits[i]!.id)?.setAwake(true);
+    }
+    return candidates.length;
+  }
+
+  /**
+   * Shield Power-Up: nudges fruits near/above the danger line downward into safe space.
+   */
+  public pushDownDangerFruits(dangerLineY: number): number {
+    let pushed = 0;
+    for (let i = 0; i < this.fruits.length; i++) {
+      const f = this.fruits[i]!;
+      if (f.merged) continue;
+      if (f.y - f.radius <= dangerLineY + 60) {
+        const body = this.bodies.get(f.id);
+        if (!body) continue;
+        body.setAwake(true);
+        body.applyLinearImpulse(planck.Vec2(0, 6.0), body.getWorldCenter(), true);
+        pushed++;
+      }
+    }
+    return pushed;
+  }
+
   public applyMergePop(centerX: number, centerY: number, effectRadius: number, excludeId?: number): void {
     const maxDist = effectRadius * 2.15;
     const maxDistSq = maxDist * maxDist;

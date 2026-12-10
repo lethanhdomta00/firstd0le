@@ -1,4 +1,10 @@
-import { AuthService, AuthUserProfile, OAuthProviderType } from '../auth/AuthService';
+import {
+  AuthService,
+  AuthUserProfile,
+  classifyAuthError,
+  extractFirebaseAuthErrorCode,
+  OAuthProviderType,
+} from '../auth/AuthService';
 import { AudioManager } from '../audio/AudioManager';
 import balance from '../config/balance.json';
 import { getFruitName, getStrings, LanguageCode } from '../config/i18n';
@@ -60,6 +66,7 @@ export interface HudSnapshot {
   readonly floatingGiftVisible: boolean;
   readonly currentIsWild: boolean;
   readonly dangerFreezeSec: number;
+  readonly echoScoreSec: number;
   readonly discoveredTiers: readonly number[];
   readonly tierMergeCounts: Record<string, number>;
   readonly metaShop: Readonly<MetaShopState>;
@@ -171,6 +178,7 @@ export class GameEngine {
   private floatingGiftTimerSec = 35;
   private floatingGiftDespawnSec = 0;
   private dangerFreezeSec = 0;
+  private echoScoreSec = 0;
   private aimX = balance.board.logicalWidth * 0.5;
   private lookAtX = balance.board.logicalWidth * 0.5;
   private lookAtY = balance.board.logicalHeight * 0.5;
@@ -178,6 +186,7 @@ export class GameEngine {
   private fpsSamples: number[] = [];
   private currentFps = 60;
   private lastHudEmitMs = 0;
+  private lastModalRenderMs = 0;
   private pendingAutoSave = false;
   private autoSaveDelaySec = 0;
 
@@ -332,8 +341,20 @@ export class GameEngine {
       this.pendingGuestMerge = outcome.mergedFromGuest;
       this.showToast(str.toastSignedIn(outcome.user.displayName), 2.5);
     } catch (err) {
-      console.warn('[Auth] Sign-in error:', err);
-      this.showToast(str.toastAuthError, 2.8);
+      const code = extractFirebaseAuthErrorCode(err);
+      const kind = classifyAuthError(err);
+      console.warn('[Auth] Sign-in error:', provider, code, err);
+      const msg =
+        kind === 'account_exists'
+          ? str.toastAuthAccountExists
+          : kind === 'unauthorized_domain'
+            ? str.toastAuthUnauthorizedDomain
+            : kind === 'provider_disabled'
+              ? str.toastAuthProviderDisabled
+              : kind === 'popup_closed'
+                ? str.toastAuthPopupClosed
+                : str.toastAuthError;
+      this.showToast(msg, 3.4);
     }
   }
 
@@ -845,6 +866,21 @@ export class GameEngine {
       case 'purge':
         this.usePurgePowerUp();
         break;
+      case 'gravity':
+        this.useGravityPowerUp();
+        break;
+      case 'crown':
+        this.useCrownPowerUp();
+        break;
+      case 'prism':
+        this.usePrismPowerUp();
+        break;
+      case 'echo':
+        this.useEchoPowerUp();
+        break;
+      case 'shield':
+        this.useShieldPowerUp();
+        break;
     }
   }
 
@@ -976,6 +1012,134 @@ export class GameEngine {
       this.renderer.triggerShake(8, 0.35);
     }
     this.showToast(str.toastPurgeUsed(res.removed, getFruitName(this.getLanguage(), res.tier)));
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Gravity Crush Power-Up (80 Xu): packs gaps by driving fruits sharply downward.
+   */
+  public useGravityPowerUp(): void {
+    if (this.isGameOver || this.world.getFruits().length === 0) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('gravity');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    const affected = this.world.applyGravityCrush();
+    if (affected <= 0) return;
+    this.progression.spendCoins(price);
+    this.saveMeta();
+    this.audio.playShake();
+    if (!this.settingsMgr.get().reduceShake) {
+      this.renderer.triggerShake(6, 0.25);
+    }
+    this.showToast(str.toastGravityUsed);
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Crown Power-Up (140 Xu): upgrades up to 2 highest-tier fruits (< 11) by +1 tier.
+   */
+  public useCrownPowerUp(): void {
+    if (this.isGameOver || this.world.getFruits().length === 0) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('crown');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    const count = this.world.upgradeTopFruits(this.gameTimeSec, 2);
+    if (count <= 0) {
+      this.showToast(str.toastNoCrownTarget);
+      return;
+    }
+    this.progression.spendCoins(price);
+    this.saveMeta();
+    this.audio.playCoin();
+    this.showToast(str.toastCrownUsed(count));
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Prism Power-Up (110 Xu): transmutes up to 3 small fruits (tier <= 4) to match held fruit tier.
+   */
+  public usePrismPowerUp(): void {
+    if (this.isGameOver || this.world.getFruits().length === 0) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('prism');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    const targetTier = Math.max(1, Math.min(6, this.currentTier));
+    const count = this.world.transmuteSmallFruitsToTier(targetTier, this.gameTimeSec, 3);
+    if (count <= 0) {
+      this.showToast(str.toastNoPrismTarget);
+      return;
+    }
+    this.progression.spendCoins(price);
+    this.saveMeta();
+    this.audio.playCoin();
+    this.showToast(str.toastPrismUsed(count, getFruitName(this.getLanguage(), targetTier)));
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Echo Score Power-Up (95 Xu): doubles merge score for 10 seconds (stacks with Fever).
+   */
+  public useEchoPowerUp(): void {
+    if (this.isGameOver) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('echo');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    this.progression.spendCoins(price);
+    this.echoScoreSec = Math.max(this.echoScoreSec, 10);
+    this.saveMeta();
+    this.audio.playCoin();
+    this.showToast(str.toastEchoUsed, 2.6);
+    this.pendingAutoSave = true;
+    this.autoSaveDelaySec = 0.25;
+    this.emitHudNow();
+  }
+
+  /**
+   * Shield Power-Up (100 Xu): pushes top fruits down and protects the danger line for 12s.
+   */
+  public useShieldPowerUp(): void {
+    if (this.isGameOver) return;
+    const str = getStrings(this.getLanguage());
+    const price = this.powerUps.getPrice('shield');
+    if (!this.progression.canAfford(price)) {
+      this.showToast(str.toastNeedCoinsGeneric(price));
+      return;
+    }
+    this.progression.spendCoins(price);
+    this.world.pushDownDangerFruits(balance.board.dangerLineY);
+    this.dangerFreezeSec = Math.max(this.dangerFreezeSec, 12);
+    this.latestDanger = {
+      isInDanger: false,
+      holdSec: 0,
+      maxHoldSec: balance.board.dangerHoldSec,
+      countdownNumber: 0,
+      progress: 0,
+      triggeredGameOver: false,
+      violatingIds: new Set<number>(),
+    };
+    this.saveMeta();
+    this.audio.playCoin();
+    this.showToast(str.toastShieldUsed, 2.6);
     this.pendingAutoSave = true;
     this.autoSaveDelaySec = 0.25;
     this.emitHudNow();
@@ -1201,6 +1365,7 @@ export class GameEngine {
     this.floatingGiftTimerSec = 35;
     this.floatingGiftDespawnSec = 0;
     this.dangerFreezeSec = 0;
+    this.echoScoreSec = 0;
     this.tutorialHasDropped = false;
     this.dropCooldownSec = 0;
     this.dropInputQueue.length = 0;
@@ -1471,7 +1636,7 @@ export class GameEngine {
       }
     }
 
-    if (rawDtMs > 0 && rawDtMs < 1000) {
+    if (!this.isPausedByModal && rawDtMs > 0 && rawDtMs < 1000) {
       this.fpsSamples.push(rawDtMs);
       if (this.fpsSamples.length > 45) this.fpsSamples.shift();
       let sum = 0;
@@ -1496,6 +1661,11 @@ export class GameEngine {
         this.accumulatorSec = 0;
       }
     }
+
+    if (this.isPausedByModal && nowMs - this.lastModalRenderMs < 250) {
+      return;
+    }
+    this.lastModalRenderMs = nowMs;
 
     const alpha = this.isPausedByModal ? 1 : this.accumulatorSec / this.fixedDtSec;
     const qFlags = this.quality.getFlags();
@@ -1537,7 +1707,7 @@ export class GameEngine {
       clampedDtSec,
     );
 
-    if (nowMs - this.lastHudEmitMs >= 100) {
+    if (!this.isPausedByModal && nowMs - this.lastHudEmitMs >= 100) {
       this.lastHudEmitMs = nowMs;
       this.emitHudNow();
     }
@@ -1596,6 +1766,9 @@ export class GameEngine {
     if (this.dangerFreezeSec > 0) {
       this.dangerFreezeSec = Math.max(0, this.dangerFreezeSec - dtSec);
     }
+    if (this.echoScoreSec > 0) {
+      this.echoScoreSec = Math.max(0, this.echoScoreSec - dtSec);
+    }
 
     if (this.floatingGiftVisible) {
       this.floatingGiftDespawnSec -= dtSec;
@@ -1643,7 +1816,8 @@ export class GameEngine {
         }
         const fState = this.fever.getState();
         const modeMult = this.gameMode === 'blitz' ? 1.5 : 1;
-        const finalPoints = Math.round(ev.scoreAwarded * fState.scoreMultiplier * modeMult);
+        const echoMult = this.echoScoreSec > 0 ? 2 : 1;
+        const finalPoints = Math.round(ev.scoreAwarded * fState.scoreMultiplier * modeMult * echoMult);
 
         if (this.gameMode === 'daily' && !this.dailyCompleted && tierLevel >= this.dailyTargetTier) {
           this.dailyCompleted = true;
@@ -1835,6 +2009,7 @@ export class GameEngine {
       floatingGiftVisible: this.floatingGiftVisible,
       currentIsWild: this.currentIsWild,
       dangerFreezeSec: this.dangerFreezeSec,
+      echoScoreSec: this.echoScoreSec,
       discoveredTiers: this.progression.getDiscoveredTiers(),
       tierMergeCounts: this.progression.getTierMergeCounts(),
       metaShop: this.metaShop.getState(),

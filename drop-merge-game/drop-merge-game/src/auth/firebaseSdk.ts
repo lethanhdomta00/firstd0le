@@ -37,6 +37,7 @@ export interface FirebaseModules {
     signInWithRedirect: (auth: FirebaseAuthLike, provider: unknown) => Promise<void>;
     linkWithPopup: (user: FirebaseUserLike, provider: unknown) => Promise<{ user: FirebaseUserLike }>;
     linkWithRedirect: (user: FirebaseUserLike, provider: unknown) => Promise<void>;
+    getRedirectResult: (auth: FirebaseAuthLike) => Promise<{ user: FirebaseUserLike } | null>;
     signOut: (auth: FirebaseAuthLike) => Promise<void>;
     onAuthStateChanged: (auth: FirebaseAuthLike, cb: (user: FirebaseUserLike | null) => void) => () => void;
   };
@@ -128,6 +129,7 @@ export function loadFirebaseModules(): Promise<FirebaseModules | null> {
           signInWithRedirect: authMod.signInWithRedirect,
           linkWithPopup: authMod.linkWithPopup,
           linkWithRedirect: authMod.linkWithRedirect,
+          getRedirectResult: authMod.getRedirectResult,
           signOut: authMod.signOut,
           onAuthStateChanged: authMod.onAuthStateChanged,
         },

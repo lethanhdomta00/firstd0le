@@ -182,17 +182,62 @@ function getPowerUpUiMeta(
         desc: str.powerFeverDesc,
         price: p?.feverPrice ?? 110,
       };
-    case 'purge':
-      return {
-        emoji: '✨',
-        svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#9333ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.2L20.5 11l-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-1.8L12 3z" fill="#f3e8ff"/><circle cx="18.5" cy="5.5" r="1.2" fill="#c084fc" stroke="none"/><circle cx="5.5" cy="18.5" r="1" fill="#c084fc" stroke="none"/></svg>`,
-        name: str.powerPurge,
-        title: str.powerPurgeTitle,
-        desc: str.powerPurgeDesc,
-        price: p?.purgePrice ?? 130,
-      };
+      case 'purge':
+        return {
+          emoji: '✨',
+          svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#9333ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.2L20.5 11l-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-1.8L12 3z" fill="#f3e8ff"/><circle cx="18.5" cy="5.5" r="1.2" fill="#c084fc" stroke="none"/><circle cx="5.5" cy="18.5" r="1" fill="#c084fc" stroke="none"/></svg>`,
+          name: str.powerPurge,
+          title: str.powerPurgeTitle,
+          desc: str.powerPurgeDesc,
+          price: p?.purgePrice ?? 130,
+        };
+      case 'gravity':
+        return {
+          emoji: '⬇️',
+          svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4" fill="#e0f2fe" stroke="#7dd3fc"/><path d="M12 7v8m0 0l-3.5-3.5M12 15l3.5-3.5M7 18h10"/></svg>`,
+          name: str.powerGravity,
+          title: str.powerGravityTitle,
+          desc: str.powerGravityDesc,
+          price: p?.gravityPrice ?? 80,
+        };
+      case 'crown':
+        return {
+          emoji: '👑',
+          svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#d97706" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l-1-9 5.5 4L12 6l3.5 6L21 8l-1 9H4z" fill="#fef3c7"/><path d="M5 19.5h14"/></svg>`,
+          name: str.powerCrown,
+          title: str.powerCrownTitle,
+          desc: str.powerCrownDesc,
+          price: p?.crownPrice ?? 140,
+        };
+      case 'prism':
+        return {
+          emoji: '🔮',
+          svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L4 17h16L12 3z" fill="#ede9fe"/><path d="M12 3v14M8.5 11.5L16 17" stroke="#a78bfa"/></svg>`,
+          name: str.powerPrism,
+          title: str.powerPrismTitle,
+          desc: str.powerPrismDesc,
+          price: p?.prismPrice ?? 110,
+        };
+      case 'echo':
+        return {
+          emoji: '🔊',
+          svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#db2777" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" fill="#fce7f3" stroke="#f472b6"/><path d="M8.5 10l3 4m0-4l-3 4M13.5 10.2c.4-.7 1.1-1.2 2-1.2 1.1 0 1.8.8 1.8 1.8 0 1.3-1.4 2-3.3 3.4h3.5"/></svg>`,
+          name: str.powerEcho,
+          title: str.powerEchoTitle,
+          desc: str.powerEchoDesc,
+          price: p?.echoPrice ?? 95,
+        };
+      case 'shield':
+        return {
+          emoji: '🛡️',
+          svg: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#059669" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="#d1fae5"/><path d="M9.5 12l2 2 3.5-4"/></svg>`,
+          name: str.powerShield,
+          title: str.powerShieldTitle,
+          desc: str.powerShieldDesc,
+          price: p?.shieldPrice ?? 100,
+        };
+    }
   }
-}
 
 export interface HudCallbacks {
   onRestart: () => void;
@@ -338,6 +383,7 @@ export class HudOverlay {
   private lastToast: string | null = null;
   private lastFeverKey = '';
   private lastShakeKey = '';
+  private lastItemsStateKey = '';
   private latestHistory: readonly ScoreHistoryEntry[] = [];
   private latestLang: LanguageCode = 'en';
 
@@ -596,9 +642,9 @@ export class HudOverlay {
         </div>
       </div>
 
-      <!-- Loadout Modal (Equip up to 5 of 12 Power-Ups) -->
+      <!-- Loadout Modal (Equip up to 5 of 17 Power-Ups) -->
       <div id="loadout-modal" class="modal-backdrop" style="display:none">
-        <div class="wood-card modal-card">
+        <div class="wood-card modal-card modal-card--wide">
           <div class="wood-card__inner modal-inner">
             <div class="modal-head">
               <h2 class="modal-title">🎒 <span data-i18n="loadoutTitle">Item Loadout</span></h2>
@@ -1134,7 +1180,10 @@ export class HudOverlay {
           <button type="button" class="loadout-card${selected ? ' loadout-card--active' : ''}" data-powerup="${id}">
             <div class="loadout-card__top">
               <span class="loadout-card__ico">${meta.svg}</span>
-              <span class="badge ${selected ? 'badge--green' : 'badge--amber'}">${selected ? `#${slotIdx}` : priceTxt}</span>
+              <span class="loadout-badges">
+                ${selected ? `<span class="badge badge--green">#${slotIdx}</span>` : ''}
+                <span class="badge badge--amber">${priceTxt}</span>
+              </span>
             </div>
             <div class="loadout-card__name">${meta.name}</div>
             <div class="loadout-card__desc">${meta.desc}</div>
@@ -1522,10 +1571,14 @@ export class HudOverlay {
           el.textContent = av.icon;
         }
       }
-      el.style.background = av.bg;
-      el.style.borderColor = av.ring;
-      el.classList.remove(...frameClasses);
-      el.classList.add(`avatar-frame--${frameId}`);
+      const styleKey = `${av.id}|${frameId}`;
+      if (el.dataset.avatarStyleKey !== styleKey) {
+        el.dataset.avatarStyleKey = styleKey;
+        el.style.background = av.bg;
+        el.style.borderColor = av.ring;
+        el.classList.remove(...frameClasses);
+        el.classList.add(`avatar-frame--${frameId}`);
+      }
     });
   }
 
@@ -1933,6 +1986,27 @@ export class HudOverlay {
     });
   }
 
+  private hasAccountModalStateChanged(prev: HudSnapshot | null, next: HudSnapshot): boolean {
+    if (!prev) return true;
+    if (
+      prev.authConfigured !== next.authConfigured ||
+      prev.cloudSyncState !== next.cloudSyncState ||
+      prev.settings.language !== next.settings.language
+    ) {
+      return true;
+    }
+    const pu = prev.authUser;
+    const nu = next.authUser;
+    if (Boolean(pu) !== Boolean(nu)) return true;
+    if (!pu || !nu) return false;
+    return (
+      pu.uid !== nu.uid ||
+      pu.displayName !== nu.displayName ||
+      pu.photoURL !== nu.photoURL ||
+      pu.isAnonymous !== nu.isAnonymous
+    );
+  }
+
   public update(snap: HudSnapshot): void {
     const prevSnap = this.latestSnap;
     this.latestSnap = snap;
@@ -1970,7 +2044,7 @@ export class HudOverlay {
         if (this.elBtnWelcomeAccount) this.elBtnWelcomeAccount.style.display = 'none';
       }
       this.elHistoryTabs.style.display = 'flex';
-      if (this.elAccountModal.style.display !== 'none') {
+      if (this.elAccountModal.style.display !== 'none' && this.hasAccountModalStateChanged(prevSnap, snap)) {
         this.renderAccountModal();
       }
     } else {
@@ -2073,38 +2147,50 @@ export class HudOverlay {
       }
     }
 
-    for (const id of equipped) {
-      const refs = this.itemButtons.get(id);
-      if (!refs) continue;
-      if (id === 'shake') {
-        const shakeKey = `${snap.shakeCostMode}_${snap.rewardedAvailable}_${this.latestLang}`;
-        if (shakeKey !== this.lastShakeKey) {
-          this.lastShakeKey = shakeKey;
-          if (snap.shakeCostMode === 'free') {
-            refs.cost.textContent = str.free;
-            refs.cost.className = 'badge badge--green';
-            refs.btn.disabled = false;
-          } else if (snap.shakeCostMode === 'coins') {
-            refs.cost.textContent = str.coinCost(snap.powerUps.shakePrice);
-            refs.cost.className = 'badge badge--amber';
-            refs.btn.disabled = false;
-          } else {
-            refs.cost.textContent = `🎬${str.watchAd}`;
-            refs.cost.className = 'badge badge--amber';
-            refs.btn.disabled = !snap.rewardedAvailable;
+    const itemsStateKey = `${loadoutKey}_${snap.coins}_${snap.isGameOver}_${Math.ceil(snap.dangerFreezeSec)}_${Math.ceil(snap.echoScoreSec)}_${snap.currentIsWild}_${snap.shakeCostMode}_${snap.rewardedAvailable}`;
+    if (itemsStateKey !== this.lastItemsStateKey) {
+      this.lastItemsStateKey = itemsStateKey;
+      for (const id of equipped) {
+        const refs = this.itemButtons.get(id);
+        if (!refs) continue;
+        if (id === 'shake') {
+          const shakeKey = `${snap.shakeCostMode}_${snap.rewardedAvailable}_${this.latestLang}`;
+          if (shakeKey !== this.lastShakeKey) {
+            this.lastShakeKey = shakeKey;
+            if (snap.shakeCostMode === 'free') {
+              refs.cost.textContent = str.free;
+              refs.cost.className = 'badge badge--green';
+              refs.btn.disabled = false;
+            } else if (snap.shakeCostMode === 'coins') {
+              refs.cost.textContent = str.coinCost(snap.powerUps.shakePrice);
+              refs.cost.className = 'badge badge--amber';
+              refs.btn.disabled = false;
+            } else {
+              refs.cost.textContent = `🎬${str.watchAd}`;
+              refs.cost.className = 'badge badge--amber';
+              refs.btn.disabled = !snap.rewardedAvailable;
+            }
           }
+        } else if (id === 'freeze') {
+          refs.cost.textContent =
+            snap.dangerFreezeSec > 0 ? `${Math.ceil(snap.dangerFreezeSec)}s` : str.coinCost(snap.powerUps.freezePrice);
+          refs.btn.disabled = snap.isGameOver || snap.dangerFreezeSec > 0 || snap.coins < snap.powerUps.freezePrice;
+        } else if (id === 'shield') {
+          refs.cost.textContent =
+            snap.dangerFreezeSec > 0 ? `${Math.ceil(snap.dangerFreezeSec)}s` : str.coinCost(snap.powerUps.shieldPrice);
+          refs.btn.disabled = snap.isGameOver || snap.dangerFreezeSec > 0 || snap.coins < snap.powerUps.shieldPrice;
+        } else if (id === 'echo') {
+          refs.cost.textContent =
+            snap.echoScoreSec > 0 ? `${Math.ceil(snap.echoScoreSec)}s` : str.coinCost(snap.powerUps.echoPrice);
+          refs.btn.disabled = snap.isGameOver || snap.echoScoreSec > 0 || snap.coins < snap.powerUps.echoPrice;
+        } else if (id === 'wild') {
+          refs.cost.textContent = snap.currentIsWild ? 'ON' : str.coinCost(snap.powerUps.wildPrice);
+          refs.btn.disabled = snap.isGameOver || snap.currentIsWild || snap.coins < snap.powerUps.wildPrice;
+        } else {
+          const meta = getPowerUpUiMeta(id, str, snap.powerUps);
+          refs.cost.textContent = str.coinCost(meta.price);
+          refs.btn.disabled = snap.isGameOver || snap.coins < meta.price;
         }
-      } else if (id === 'freeze') {
-        refs.cost.textContent =
-          snap.dangerFreezeSec > 0 ? `${Math.ceil(snap.dangerFreezeSec)}s` : str.coinCost(snap.powerUps.freezePrice);
-        refs.btn.disabled = snap.isGameOver || snap.dangerFreezeSec > 0 || snap.coins < snap.powerUps.freezePrice;
-      } else if (id === 'wild') {
-        refs.cost.textContent = snap.currentIsWild ? 'ON' : str.coinCost(snap.powerUps.wildPrice);
-        refs.btn.disabled = snap.isGameOver || snap.currentIsWild || snap.coins < snap.powerUps.wildPrice;
-      } else {
-        const meta = getPowerUpUiMeta(id, str, snap.powerUps);
-        refs.cost.textContent = str.coinCost(meta.price);
-        refs.btn.disabled = snap.isGameOver || snap.coins < meta.price;
       }
     }
 

@@ -14,7 +14,12 @@ export type PowerUpId =
   | 'vortex'
   | 'clone'
   | 'fever'
-  | 'purge';
+  | 'purge'
+  | 'gravity'
+  | 'crown'
+  | 'prism'
+  | 'echo'
+  | 'shield';
 
 export const MAX_LOADOUT_SIZE = 5;
 
@@ -31,6 +36,11 @@ export const ALL_POWERUP_IDS: readonly PowerUpId[] = [
   'clone',
   'fever',
   'purge',
+  'gravity',
+  'crown',
+  'prism',
+  'echo',
+  'shield',
 ];
 
 export const DEFAULT_LOADOUT: readonly PowerUpId[] = ['shake', 'bomb', 'upgrade', 'freeze', 'wild'];
@@ -65,6 +75,11 @@ export interface PowerUpState {
   readonly clonePrice: number;
   readonly feverPrice: number;
   readonly purgePrice: number;
+  readonly gravityPrice: number;
+  readonly crownPrice: number;
+  readonly prismPrice: number;
+  readonly echoPrice: number;
+  readonly shieldPrice: number;
   readonly equippedPowerUps: readonly PowerUpId[];
   readonly revivesLeft: number;
   readonly reviveClearRatio: number;
@@ -92,6 +107,11 @@ export class PowerUpManager {
   private readonly clonePrice = 95;
   private readonly feverPrice = 110;
   private readonly purgePrice = 130;
+  private readonly gravityPrice = 80;
+  private readonly crownPrice = 140;
+  private readonly prismPrice = 110;
+  private readonly echoPrice = 95;
+  private readonly shieldPrice = 100;
   private readonly maxRevivePerRun = balance.economy.maxRevivePerRun;
   private readonly reviveClearRatio = balance.economy.reviveClearTopRatio;
 
@@ -185,6 +205,16 @@ export class PowerUpManager {
         return this.feverPrice;
       case 'purge':
         return this.purgePrice;
+      case 'gravity':
+        return this.gravityPrice;
+      case 'crown':
+        return this.crownPrice;
+      case 'prism':
+        return this.prismPrice;
+      case 'echo':
+        return this.echoPrice;
+      case 'shield':
+        return this.shieldPrice;
     }
   }
 
@@ -203,6 +233,11 @@ export class PowerUpManager {
       clonePrice: this.clonePrice,
       feverPrice: this.feverPrice,
       purgePrice: this.purgePrice,
+      gravityPrice: this.gravityPrice,
+      crownPrice: this.crownPrice,
+      prismPrice: this.prismPrice,
+      echoPrice: this.echoPrice,
+      shieldPrice: this.shieldPrice,
       equippedPowerUps: [...this.equippedPowerUps],
       revivesLeft: Math.max(0, this.maxRevivePerRun - this.revivesUsed),
       reviveClearRatio: this.reviveClearRatio,

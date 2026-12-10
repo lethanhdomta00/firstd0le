@@ -43,16 +43,55 @@ function mapFirebaseUser(u: FirebaseUserLike): AuthUserProfile {
   };
 }
 
+export type AuthErrorKind =
+  | 'account_exists'
+  | 'unauthorized_domain'
+  | 'provider_disabled'
+  | 'popup_closed'
+  | 'generic';
+
+export function extractFirebaseAuthErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string') {
+    return (err as { code: string }).code;
+  }
+  return '';
+}
+
+export function classifyAuthError(err: unknown): AuthErrorKind {
+  const code = extractFirebaseAuthErrorCode(err);
+  if (code === 'auth/account-exists-with-different-credential' || code === 'auth/email-already-in-use') {
+    return 'account_exists';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'unauthorized_domain';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'provider_disabled';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'popup_closed';
+  }
+  return 'generic';
+}
+
 function createOAuthProvider(mod: FirebaseModules, provider: OAuthProviderType): unknown {
   switch (provider) {
     case 'google':
       return new mod.authApi.GoogleAuthProvider();
-    case 'facebook':
-      return new mod.authApi.FacebookAuthProvider();
+    case 'facebook': {
+      const fb = new mod.authApi.FacebookAuthProvider() as { addScope?: (s: string) => void };
+      fb.addScope?.('public_profile');
+      fb.addScope?.('email');
+      return fb;
+    }
     case 'twitter':
       return new mod.authApi.TwitterAuthProvider();
-    case 'apple':
-      return new mod.authApi.OAuthProvider('apple.com');
+    case 'apple': {
+      const apple = new mod.authApi.OAuthProvider('apple.com') as { addScope?: (s: string) => void };
+      apple.addScope?.('email');
+      apple.addScope?.('name');
+      return apple;
+    }
   }
 }
 
@@ -82,6 +121,16 @@ export class AuthService {
       this.currentUser = fbUser ? mapFirebaseUser(fbUser) : null;
       this.emitChange();
     });
+
+    try {
+      const redirectResult = await this.modules.authApi.getRedirectResult(this.modules.auth);
+      if (redirectResult?.user) {
+        this.currentUser = mapFirebaseUser(redirectResult.user);
+        this.emitChange();
+      }
+    } catch (err) {
+      console.warn('[Auth] Redirect sign-in error:', extractFirebaseAuthErrorCode(err), err);
+    }
   }
 
   public isAvailable(): boolean {

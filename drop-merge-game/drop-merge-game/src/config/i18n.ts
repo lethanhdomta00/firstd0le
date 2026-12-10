@@ -240,6 +240,28 @@ export interface TranslationStrings {
   readonly toastFeverTriggered: string;
   readonly toastFeverExtended: string;
   readonly toastPurgeUsed: (count: number, fruit: string) => string;
+  readonly powerGravity: string;
+  readonly powerGravityTitle: string;
+  readonly powerGravityDesc: string;
+  readonly powerCrown: string;
+  readonly powerCrownTitle: string;
+  readonly powerCrownDesc: string;
+  readonly powerPrism: string;
+  readonly powerPrismTitle: string;
+  readonly powerPrismDesc: string;
+  readonly powerEcho: string;
+  readonly powerEchoTitle: string;
+  readonly powerEchoDesc: string;
+  readonly powerShield: string;
+  readonly powerShieldTitle: string;
+  readonly powerShieldDesc: string;
+  readonly toastGravityUsed: string;
+  readonly toastNoCrownTarget: string;
+  readonly toastCrownUsed: (count: number) => string;
+  readonly toastNoPrismTarget: string;
+  readonly toastPrismUsed: (count: number, fruit: string) => string;
+  readonly toastEchoUsed: string;
+  readonly toastShieldUsed: string;
   readonly loadoutBtn: string;
   readonly loadoutTitle: string;
   readonly loadoutSubtitle: string;
@@ -256,6 +278,10 @@ export interface TranslationStrings {
   readonly toastSignedIn: (name: string) => string;
   readonly toastSignedOut: string;
   readonly toastAuthError: string;
+  readonly toastAuthAccountExists: string;
+  readonly toastAuthUnauthorizedDomain: string;
+  readonly toastAuthProviderDisabled: string;
+  readonly toastAuthPopupClosed: string;
   readonly tabLocalTop: string;
   readonly tabGlobalTop: string;
   readonly globalRankLabel: (rank: number) => string;
@@ -505,6 +531,28 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     toastFeverTriggered: '🔥 Fever Boost activated (2x Score)!',
     toastFeverExtended: '🔥 Fever Mode extended +5s!',
     toastPurgeUsed: (n, f) => `✨ Purged ${n}× ${f} from the jar!`,
+    powerGravity: 'Crush',
+    powerGravityTitle: 'Gravity Crush (80 Coins)',
+    powerGravityDesc: 'Packs loose fruits tightly downward to open top space.',
+    powerCrown: 'Crown',
+    powerCrownTitle: 'Twin Crown (140 Coins)',
+    powerCrownDesc: 'Upgrades up to 2 top fruits (< Lv.11) by +1 tier.',
+    powerPrism: 'Prism',
+    powerPrismTitle: 'Prism Shift (110 Coins)',
+    powerPrismDesc: 'Transforms up to 3 small fruits into your held fruit.',
+    powerEcho: 'x2 Score',
+    powerEchoTitle: 'Echo x2 Score (95 Coins)',
+    powerEchoDesc: 'Doubles all merge points for 10s (stacks with Fever).',
+    powerShield: 'Shield',
+    powerShieldTitle: 'Safety Shield (100 Coins)',
+    powerShieldDesc: 'Pushes top fruits down and guards danger line for 12s.',
+    toastGravityUsed: '⬇️ Gravity Crush! Fruits packed tightly.',
+    toastNoCrownTarget: '👑 No fruits under Lv.11 to upgrade.',
+    toastCrownUsed: (n) => `👑 Crown upgraded ${n} top fruit(s)!`,
+    toastNoPrismTarget: '🔮 No small fruits available to transmute.',
+    toastPrismUsed: (n, f) => `🔮 Prism shifted ${n} fruit(s) into ${f}!`,
+    toastEchoUsed: '🔊 Echo x2 Score active for 10s!',
+    toastShieldUsed: '🛡️ Safety Shield active for 12s!',
     loadoutBtn: 'Loadout',
     loadoutTitle: 'Item Loadout',
     loadoutSubtitle: 'Choose up to 5 support items to bring into every match.',
@@ -521,6 +569,10 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     toastSignedIn: (name) => `Signed in as ${name}`,
     toastSignedOut: 'Signed out',
     toastAuthError: 'Sign-in failed. Please try again.',
+    toastAuthAccountExists: 'This email is already linked to another login method. Please sign in with that method first.',
+    toastAuthUnauthorizedDomain: 'Current domain is not authorized in Firebase Console.',
+    toastAuthProviderDisabled: 'This sign-in provider is not enabled on Firebase yet.',
+    toastAuthPopupClosed: 'Sign-in popup was closed before completing.',
     tabLocalTop: '🏆 Local',
     tabGlobalTop: '🌍 Global Top 50',
     globalRankLabel: (rank) => `Your Global Rank: #${rank}`,
@@ -768,6 +820,28 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     toastFeverTriggered: '🔥 Fever Mode активирован (x2 очки)!',
     toastFeverExtended: '🔥 Fever Mode продлён на +5с!',
     toastPurgeUsed: (n, f) => `✨ Очищено ${n}× ${f}!`,
+    powerGravity: 'Пресс',
+    powerGravityTitle: 'Грави-пресс (80 Монет)',
+    powerGravityDesc: 'Плотно прижимает фрукты ко дну, освобождая верх.',
+    powerCrown: 'Корона',
+    powerCrownTitle: 'Корона ×2 (140 Монет)',
+    powerCrownDesc: 'Повышает до 2 старших фруктов (< Ур.11) на +1 ур.',
+    powerPrism: 'Призма',
+    powerPrismTitle: 'Призма (110 Монет)',
+    powerPrismDesc: 'Превращает до 3 мелких фруктов в ваш текущий фрукт.',
+    powerEcho: '×2 Очки',
+    powerEchoTitle: 'Эхо ×2 Очков (95 Монет)',
+    powerEchoDesc: 'Удваивает очки за слияния на 10с (суммируется с Fever).',
+    powerShield: 'Щит',
+    powerShieldTitle: 'Защитный щит (100 Монет)',
+    powerShieldDesc: 'Отталкивает фрукты от линии и защищает на 12с.',
+    toastGravityUsed: '⬇️ Грави-пресс! Фрукты уплотнены.',
+    toastNoCrownTarget: '👑 Нет фруктов ниже Ур.11.',
+    toastCrownUsed: (n) => `👑 Корона улучшила ${n} фрукт(а)!`,
+    toastNoPrismTarget: '🔮 Нет мелких фруктов для превращения.',
+    toastPrismUsed: (n, f) => `🔮 Призма превратила ${n} фрукт(а) в ${f}!`,
+    toastEchoUsed: '🔊 Эхо ×2 Очков активно 10с!',
+    toastShieldUsed: '🛡️ Защитный щит активен 12с!',
     loadoutBtn: 'Снаряжение',
     loadoutTitle: 'Выбор предметов',
     loadoutSubtitle: 'Выберите до 5 предметов поддержки для каждого матча.',
@@ -784,6 +858,10 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     toastSignedIn: (name) => `Вы вошли как ${name}`,
     toastSignedOut: 'Вы вышли из аккаунта',
     toastAuthError: 'Ошибка входа. Попробуйте ещё раз.',
+    toastAuthAccountExists: 'Этот email уже привязан к другому способу входа.',
+    toastAuthUnauthorizedDomain: 'Текущий домен не добавлен в Firebase Console.',
+    toastAuthProviderDisabled: 'Этот способ входа ещё не включён в Firebase.',
+    toastAuthPopupClosed: 'Окно входа было закрыто до завершения.',
     tabLocalTop: '🏆 Локально',
     tabGlobalTop: '🌍 Мировой Топ 50',
     globalRankLabel: (rank) => `Ваше место в мире: #${rank}`,
@@ -1031,6 +1109,28 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     toastFeverTriggered: '🔥 Đã kích hoạt Fever Mode (x2 điểm)!',
     toastFeverExtended: '🔥 Đã kéo dài Fever Mode thêm +5 giây!',
     toastPurgeUsed: (n, f) => `✨ Đã quét sạch ${n}× ${f} khỏi hũ!`,
+    powerGravity: 'Nén Hũ',
+    powerGravityTitle: 'Nén Trọng Lực (80 Xu)',
+    powerGravityDesc: 'Ép chặt các quả xếp lỏng xuống đáy, mở chỗ trống phía trên.',
+    powerCrown: 'V.Miện',
+    powerCrownTitle: 'Siêu Nâng ×2 (140 Xu)',
+    powerCrownDesc: 'Nâng thẳng tối đa 2 quả cấp cao (dưới cấp 11) lên +1 cấp.',
+    powerPrism: 'L.Kính',
+    powerPrismTitle: 'Lăng Kính (110 Xu)',
+    powerPrismDesc: 'Biến tối đa 3 quả nhỏ (cấp 1–4) thành giống quả trên tay.',
+    powerEcho: '×2 Điểm',
+    powerEchoTitle: 'Nhân Đôi Điểm (95 Xu)',
+    powerEchoDesc: 'Nhân đôi mọi điểm ghép trong 10 giây (cộng dồn Fever).',
+    powerShield: 'Khiên',
+    powerShieldTitle: 'Khiên Bảo Hộ (100 Xu)',
+    powerShieldDesc: 'Đẩy quả gần vạch đỏ xuống và bảo vệ an toàn 12 giây.',
+    toastGravityUsed: '⬇️ Nén Trọng Lực! Các quả đã xếp khít xuống đáy.',
+    toastNoCrownTarget: '👑 Không có quả nào dưới cấp 11 để nâng.',
+    toastCrownUsed: (n) => `👑 Siêu Nâng đã tăng cấp cho ${n} quả!`,
+    toastNoPrismTarget: '🔮 Không có quả nhỏ phù hợp để biến đổi.',
+    toastPrismUsed: (n, f) => `🔮 Lăng Kính đã biến ${n} quả thành ${f}!`,
+    toastEchoUsed: '🔊 Kích hoạt ×2 Điểm trong 10 giây!',
+    toastShieldUsed: '🛡️ Khiên Bảo Hộ kích hoạt trong 12 giây!',
     loadoutBtn: 'Trang bị',
     loadoutTitle: 'Trang Bị Vật Phẩm',
     loadoutSubtitle: 'Chọn tối đa 5 vật phẩm hỗ trợ mang vào mỗi ván chơi.',
@@ -1047,6 +1147,10 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     toastSignedIn: (name) => `Đã đăng nhập: ${name}`,
     toastSignedOut: 'Đã đăng xuất',
     toastAuthError: 'Đăng nhập thất bại. Vui lòng thử lại.',
+    toastAuthAccountExists: 'Email này đã đăng nhập bằng phương thức khác (vd Google). Hãy dùng phương thức đó!',
+    toastAuthUnauthorizedDomain: 'Tên miền hiện tại chưa được cấp phép trong Firebase Console.',
+    toastAuthProviderDisabled: 'Cổng đăng nhập này chưa được bật trên Firebase Console.',
+    toastAuthPopupClosed: 'Bạn đã đóng cửa sổ đăng nhập trước khi hoàn tất.',
     tabLocalTop: '🏆 Máy này',
     tabGlobalTop: '🌍 Top 50 Thế giới',
     globalRankLabel: (rank) => `Thứ hạng thế giới: #${rank}`,
@@ -1294,6 +1398,28 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     toastFeverTriggered: '🔥 已激活 Fever 模式（双倍积分）！',
     toastFeverExtended: '🔥 Fever 模式已延长 +5 秒！',
     toastPurgeUsed: (n, f) => `✨ 已清除 ${n} 个 ${f}！`,
+    powerGravity: '重力压',
+    powerGravityTitle: '重力压缩 (80 金币)',
+    powerGravityDesc: '将松散的水果向下压实，腾出顶部空间。',
+    powerCrown: '双升',
+    powerCrownTitle: '皇冠双升 (140 金币)',
+    powerCrownDesc: '将最多 2 个高等级水果（11级以下）同时升 +1 级。',
+    powerPrism: '棱镜',
+    powerPrismTitle: '棱镜同化 (110 金币)',
+    powerPrismDesc: '将最多 3 个小水果变为手中同款水果。',
+    powerEcho: '双倍分',
+    powerEchoTitle: '双倍得分 (95 金币)',
+    powerEchoDesc: '10秒内所有合成得分翻倍（可与 Fever 叠加）。',
+    powerShield: '护盾',
+    powerShieldTitle: '安全护盾 (100 金币)',
+    powerShieldDesc: '推开顶部水果并保护警戒线 12 秒。',
+    toastGravityUsed: '⬇️ 重力压缩！水果已压实。',
+    toastNoCrownTarget: '👑 没有可升级的 11 级以下水果。',
+    toastCrownUsed: (n) => `👑 皇冠升级了 ${n} 个水果！`,
+    toastNoPrismTarget: '🔮 没有可同化的小水果。',
+    toastPrismUsed: (n, f) => `🔮 棱镜已将 ${n} 个水果变为 ${f}！`,
+    toastEchoUsed: '🔊 双倍得分激活 10 秒！',
+    toastShieldUsed: '🛡️ 安全护盾激活 12 秒！',
     loadoutBtn: '装备配置',
     loadoutTitle: '道具装备栏',
     loadoutSubtitle: '最多选择 5 个辅助道具带入每局游戏。',
@@ -1310,6 +1436,10 @@ const DICT: Record<LanguageCode, TranslationStrings> = {
     toastSignedIn: (name) => `已登录：${name}`,
     toastSignedOut: '已退出登录',
     toastAuthError: '登录失败，请重试。',
+    toastAuthAccountExists: '该邮箱已绑定其他登录方式，请使用原方式登录。',
+    toastAuthUnauthorizedDomain: '当前域名尚未添加到 Firebase 授权域名列表。',
+    toastAuthProviderDisabled: 'Firebase 控制台尚未启用该登录方式。',
+    toastAuthPopupClosed: '登录弹窗已关闭，请重试。',
     tabLocalTop: '🏆 本地',
     tabGlobalTop: '🌍 全球前 50',
     globalRankLabel: (rank) => `你的全球排名：#${rank}`,

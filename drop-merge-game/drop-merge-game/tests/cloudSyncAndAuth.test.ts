@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { classifyAuthError, extractFirebaseAuthErrorCode } from '../src/auth/AuthService';
 import { AuthService } from '../src/auth/AuthService';
 import { mergeCloudAndLocalProgress } from '../src/core/CloudSyncService';
 import { SAVE_SCHEMA_VERSION } from '../src/core/StorageService';
@@ -121,5 +122,16 @@ describe('Phase 3: Platform Login Isolation & Cloud Sync Merge', () => {
     );
 
     expect(res.meta.coins).toBe(1200);
+  });
+
+  it('classifies Firebase Auth error codes accurately', () => {
+    expect(extractFirebaseAuthErrorCode({ code: 'auth/account-exists-with-different-credential' })).toBe(
+      'auth/account-exists-with-different-credential',
+    );
+    expect(classifyAuthError({ code: 'auth/account-exists-with-different-credential' })).toBe('account_exists');
+    expect(classifyAuthError({ code: 'auth/unauthorized-domain' })).toBe('unauthorized_domain');
+    expect(classifyAuthError({ code: 'auth/operation-not-allowed' })).toBe('provider_disabled');
+    expect(classifyAuthError({ code: 'auth/popup-closed-by-user' })).toBe('popup_closed');
+    expect(classifyAuthError(new Error('unknown'))).toBe('generic');
   });
 });
