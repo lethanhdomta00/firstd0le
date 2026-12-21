@@ -1,0 +1,190 @@
+package com.erp.messaging;
+
+import com.erp.order.dto.OrderDto;
+import com.erp.order.model.OrderStatus;
+import com.erp.service.TelegramService;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@Transactional
+class OrderMessagingTest {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private FailedQueueMessageRepository failedQueueMessageRepository;
+
+    private MockMvc mockMvc() {
+        return MockMvcBuilders.webAppContextSetup(context)
+                .apply(springSecurity())
+                .build();
+    }
+
+    @Test
+    void producerShouldPublishOrderCreatedEventToExchange() {
+        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+        OrderEventProducer producer = new OrderEventProducer(rabbitTemplate);
+        ReflectionTestUtils.setField(producer, "rabbitMqEnabled", true);
+
+        OrderDto order = OrderDto.builder()
+                .id(99L)
+                .orderCode("ORD-20261221-0099")
+                .customerName("Nguyễn Văn A")
+                .customerPhone("0901234567")
+                .totalAmount(new BigDecimal("500000"))
+                .status(OrderStatus.PENDING)
+                .build();
+
+        producer.publishOrderEvent("CREATED", order, "admin");
+
+        verify(rabbitTemplate, times(1)).convertAndSend(
+                eq(RabbitMqConfig.ORDER_EXCHANGE),
+                eq(RabbitMqConfig.ORDER_CREATED_ROUTING_KEY),
+                any(OrderNotificationEvent.class)
+        );
+    }
+
+    @Test
+    void consumerShouldSendTelegramWhenEventSucceeds() {
+        TelegramService telegramService = mock(TelegramService.class);
+        FailedQueueMessageRepository repo = mock(FailedQueueMessageRepository.class);
+        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+
+        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, rabbitTemplate);
+
+        OrderNotificationEvent event = OrderNotificationEvent.builder()
+                .eventId("evt-1")
+                .eventType("CREATED")
+                .orderCode("ORD-001")
+                .customerName("Test User")
+                .totalAmount(new BigDecimal("250000"))
+                .status("PENDING")
+                .triggeredBy("admin")
+                .occurredAt(LocalDateTime.now().toString())
+                .simulateFailure(false)
+                .build();
+
+        consumer.handleOrderNotification(event, new Message(new byte[0], new MessageProperties()));
+
+        verify(telegramService, times(1)).sendMessage(contains("ORD-001"));
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    void consumerShouldRejectForRetryWhenUnderMaxRetries() {
+        TelegramService telegramService = mock(TelegramService.class);
+        FailedQueueMessageRepository repo = mock(FailedQueueMessageRepository.class);
+        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+
+        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, rabbitTemplate);
+
+        OrderNotificationEvent event = OrderNotificationEvent.builder()
+                .eventId("evt-retry-1")
+                .eventType("TEST")
+                .orderCode("ORD-RETRY")
+                .simulateFailure(true)
+                .build();
+
+        MessageProperties props = new MessageProperties();
+        props.setHeader("x-death", List.of(Map.of(
+                "queue", RabbitMqConfig.ORDER_NOTIFICATION_QUEUE,
+                "count", 1L
+        )));
+
+        assertThrows(AmqpRejectAndDontRequeueException.class,
+                () -> consumer.handleOrderNotification(event, new Message(new byte[0], props)));
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    void consumerShouldPersistAndForwardToDlqWhenMaxRetriesExceeded() {
+        TelegramService telegramService = mock(TelegramService.class);
+        FailedQueueMessageRepository repo = mock(FailedQueueMessageRepository.class);
+        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+
+        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, rabbitTemplate);
+
+        OrderNotificationEvent event = OrderNotificationEvent.builder()
+                .eventId("evt-dlq-1")
+                .eventType("TEST")
+                .orderCode("ORD-DLQ")
+                .simulateFailure(true)
+                .build();
+
+        MessageProperties props = new MessageProperties();
+        props.setHeader("x-death", List.of(Map.of(
+                "queue", RabbitMqConfig.ORDER_NOTIFICATION_QUEUE,
+                "count", 3L
+        )));
+
+        assertDoesNotThrow(() -> consumer.handleOrderNotification(event, new Message(new byte[0], props)));
+        verify(repo, times(1)).save(argThat(saved ->
+                "evt-dlq-1".equals(saved.getEventId()) && "PENDING_REPLAY".equals(saved.getStatus())));
+        verify(rabbitTemplate, times(1)).convertAndSend(
+                eq(RabbitMqConfig.ORDER_DLX_EXCHANGE),
+                eq(RabbitMqConfig.ORDER_DLQ_ROUTING_KEY),
+                eq(event)
+        );
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN"})
+    void adminShouldListAndReplayDlqMessages() throws Exception {
+        FailedQueueMessage saved = failedQueueMessageRepository.save(FailedQueueMessage.builder()
+                .eventId("evt-replay-99")
+                .queueName(RabbitMqConfig.ORDER_NOTIFICATION_QUEUE)
+                .routingKey(RabbitMqConfig.ORDER_CREATED_ROUTING_KEY)
+                .payloadJson("{\"eventId\":\"evt-replay-99\",\"eventType\":\"CREATED\",\"orderCode\":\"ORD-999\",\"simulateFailure\":true}")
+                .errorMessage("Simulated error")
+                .retryCount(3)
+                .status("PENDING_REPLAY")
+                .createdAt(LocalDateTime.now())
+                .build());
+
+        mockMvc().perform(get("/api/admin/rabbitmq/dlq-messages"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].eventId").value("evt-replay-99"));
+
+        mockMvc().perform(post("/api/admin/rabbitmq/dlq-messages/" + saved.getId() + "/replay"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REPLAYED"));
+
+        FailedQueueMessage updated = failedQueueMessageRepository.findById(saved.getId()).orElseThrow();
+        assertEquals("REPLAYED", updated.getStatus());
+        assertNotNull(updated.getReplayedAt());
+    }
+
+    @Test
+    @WithMockUser(username = "staff", roles = {"STAFF"})
+    void nonAdminShouldBeForbiddenFromRabbitMqMonitor() throws Exception {
+        mockMvc().perform(get("/api/admin/rabbitmq/dlq-messages"))
+                .andExpect(status().isForbidden());
+    }
+}

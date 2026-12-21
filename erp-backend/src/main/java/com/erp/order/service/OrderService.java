@@ -10,9 +10,11 @@ import com.erp.promotion.service.LoyaltyService;
 import com.erp.promotion.service.PromotionVoucherService;
 import com.erp.repository.CustomerRepository;
 import com.erp.repository.ProductRepository;
+import com.erp.messaging.OrderEventProducer;
 import com.erp.service.RealtimeStateSyncService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -40,6 +42,9 @@ public class OrderService {
     private final PromotionVoucherService voucherService;
     private final LoyaltyService loyaltyService;
     private final RealtimeStateSyncService realtimeSyncService;
+
+    @Autowired(required = false)
+    private OrderEventProducer orderEventProducer;
 
     private static final DateTimeFormatter DATE_CODE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
@@ -172,6 +177,9 @@ public class OrderService {
 
         OrderDto dto = toOrderDto(saved);
         realtimeSyncService.publishOrderEvent("CREATED", dto);
+        if (orderEventProducer != null) {
+            orderEventProducer.publishOrderEvent("CREATED", dto, username);
+        }
         return dto;
     }
 
@@ -290,6 +298,9 @@ public class OrderService {
         Order saved = orderRepository.save(order);
         OrderDto dto = toOrderDto(saved);
         realtimeSyncService.publishOrderEvent("STATUS_CHANGED", dto);
+        if (orderEventProducer != null) {
+            orderEventProducer.publishOrderEvent("STATUS_CHANGED", dto, username);
+        }
         return dto;
     }
 

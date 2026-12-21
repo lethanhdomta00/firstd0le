@@ -31,6 +31,21 @@ spring:
           connectiontimeout: 8000
           timeout: 8000
           writetimeout: 8000
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:admin}
+    password: ${RABBITMQ_PASSWORD:admin123}
+    connection-timeout: 3000ms
+    listener:
+      simple:
+        auto-startup: ${ERP_RABBITMQ_ENABLED:true}
+        default-requeue-rejected: false
+        prefetch: 5
+
+erp:
+  rabbitmq:
+    enabled: ${ERP_RABBITMQ_ENABLED:true}
 
 server:
   address: 0.0.0.0
