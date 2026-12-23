@@ -23,6 +23,7 @@ import java.util.UUID;
 public class RabbitMqMonitorController {
 
     private final FailedQueueMessageRepository failedQueueMessageRepository;
+    private final ProcessedEventRepository processedEventRepository;
     private final OrderEventProducer orderEventProducer;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -92,6 +93,42 @@ public class RabbitMqMonitorController {
                         : "Đã bắn event test vào RabbitMQ Exchange thành công!",
                 "eventId", event.getEventId(),
                 "simulateFailure", simulateFailure
+        ));
+    }
+
+    @GetMapping("/processed-events")
+    public ResponseEntity<Page<ProcessedEvent>> listProcessedEvents(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return ResponseEntity.ok(processedEventRepository.findAllByOrderByProcessedAtDesc(PageRequest.of(Math.max(page, 0), safeSize)));
+    }
+
+    @PostMapping("/test-duplicate")
+    public ResponseEntity<Map<String, Object>> testDuplicateIdempotency(
+            @RequestParam(defaultValue = "ORD-DUP-001") String orderCode) {
+        String sharedEventId = "dup-" + UUID.randomUUID();
+        OrderNotificationEvent event = OrderNotificationEvent.builder()
+                .eventId(sharedEventId)
+                .eventType("IDEMPOTENCY_TEST")
+                .orderId(0L)
+                .orderCode(orderCode)
+                .customerName("Khách hàng Test Idempotency")
+                .customerPhone("0900000000")
+                .totalAmount(new BigDecimal("990000"))
+                .status("PENDING")
+                .triggeredBy("admin-idempotency-test")
+                .occurredAt(LocalDateTime.now().toString())
+                .simulateFailure(false)
+                .build();
+
+        // Cố tình bắn 2 lần cùng 1 eventId để kiểm chứng Consumer chỉ xử lý đúng 1 lần
+        orderEventProducer.sendEvent(RabbitMqConfig.ORDER_CREATED_ROUTING_KEY, event);
+        orderEventProducer.sendEvent(RabbitMqConfig.ORDER_CREATED_ROUTING_KEY, event);
+
+        return ResponseEntity.accepted().body(Map.of(
+                "message", "Đã bắn 2 message TRÙNG eventId [" + sharedEventId + "]. Telegram sẽ chỉ nổ ĐÚNG 1 TIN!",
+                "eventId", sharedEventId
         ));
     }
 }

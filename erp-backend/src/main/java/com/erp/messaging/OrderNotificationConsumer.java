@@ -8,6 +8,7 @@ import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 import java.text.NumberFormat;
@@ -29,19 +30,40 @@ public class OrderNotificationConsumer {
 
     private final TelegramService telegramService;
     private final FailedQueueMessageRepository failedQueueMessageRepository;
+    private final ProcessedEventRepository processedEventRepository;
     private final RabbitTemplate rabbitTemplate;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @RabbitListener(queues = RabbitMqConfig.ORDER_NOTIFICATION_QUEUE)
     public void handleOrderNotification(OrderNotificationEvent event, Message rawMessage) {
+        String eventId = event.getEventId();
+        if (eventId != null && !eventId.isBlank() && processedEventRepository.existsByEventId(eventId)) {
+            log.info("[IDEMPOTENCY] Bỏ qua event trùng lặp [{}] cho đơn [{}]", eventId, event.getOrderCode());
+            return;
+        }
+
         int retryCount = extractRetryCount(rawMessage);
         log.info("Consumer nhận event [{}] đơn [{}], lần thử #{}",
-                event.getEventId(), event.getOrderCode(), retryCount + 1);
+                eventId, event.getOrderCode(), retryCount + 1);
 
         try {
             if (event.isSimulateFailure()) {
                 throw new IllegalStateException("Lỗi giả lập để kiểm thử cơ chế Retry & Dead Letter Queue!");
+            }
+
+            if (eventId != null && !eventId.isBlank()) {
+                try {
+                    processedEventRepository.save(ProcessedEvent.builder()
+                            .eventId(eventId)
+                            .eventType(event.getEventType())
+                            .orderCode(event.getOrderCode())
+                            .processedAt(LocalDateTime.now())
+                            .build());
+                } catch (DataIntegrityViolationException dupEx) {
+                    log.info("[IDEMPOTENCY] Phát hiện xử lý đồng thời event [{}] -> bỏ qua bản sao", eventId);
+                    return;
+                }
             }
 
             String formattedAmount = event.getTotalAmount() != null

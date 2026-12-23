@@ -143,6 +143,12 @@ const routes = [
         meta: { permission: 'JOB_VIEW' }
       },
       {
+        path: 'rabbitmq',
+        name: 'RabbitMqMonitor',
+        component: () => import('../views/RabbitMqMonitor.vue'),
+        meta: { role: 'ADMIN' }
+      },
+      {
         path: 'settings',
         name: 'Settings',
         component: () => import('../views/Settings.vue'),

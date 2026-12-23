@@ -75,9 +75,10 @@ class OrderMessagingTest {
     void consumerShouldSendTelegramWhenEventSucceeds() {
         TelegramService telegramService = mock(TelegramService.class);
         FailedQueueMessageRepository repo = mock(FailedQueueMessageRepository.class);
+        ProcessedEventRepository processedRepo = mock(ProcessedEventRepository.class);
         RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
 
-        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, rabbitTemplate);
+        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, processedRepo, rabbitTemplate);
 
         OrderNotificationEvent event = OrderNotificationEvent.builder()
                 .eventId("evt-1")
@@ -101,9 +102,10 @@ class OrderMessagingTest {
     void consumerShouldRejectForRetryWhenUnderMaxRetries() {
         TelegramService telegramService = mock(TelegramService.class);
         FailedQueueMessageRepository repo = mock(FailedQueueMessageRepository.class);
+        ProcessedEventRepository processedRepo = mock(ProcessedEventRepository.class);
         RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
 
-        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, rabbitTemplate);
+        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, processedRepo, rabbitTemplate);
 
         OrderNotificationEvent event = OrderNotificationEvent.builder()
                 .eventId("evt-retry-1")
@@ -127,9 +129,10 @@ class OrderMessagingTest {
     void consumerShouldPersistAndForwardToDlqWhenMaxRetriesExceeded() {
         TelegramService telegramService = mock(TelegramService.class);
         FailedQueueMessageRepository repo = mock(FailedQueueMessageRepository.class);
+        ProcessedEventRepository processedRepo = mock(ProcessedEventRepository.class);
         RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
 
-        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, rabbitTemplate);
+        OrderNotificationConsumer consumer = new OrderNotificationConsumer(telegramService, repo, processedRepo, rabbitTemplate);
 
         OrderNotificationEvent event = OrderNotificationEvent.builder()
                 .eventId("evt-dlq-1")
@@ -186,5 +189,36 @@ class OrderMessagingTest {
     void nonAdminShouldBeForbiddenFromRabbitMqMonitor() throws Exception {
         mockMvc().perform(get("/api/admin/rabbitmq/dlq-messages"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void consumerShouldSkipDuplicateEventForIdempotency() {
+        TelegramService telegramService = mock(TelegramService.class);
+        FailedQueueMessageRepository failedRepo = mock(FailedQueueMessageRepository.class);
+        ProcessedEventRepository processedRepo = mock(ProcessedEventRepository.class);
+        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+
+        when(processedRepo.existsByEventId("evt-dup-1")).thenReturn(false).thenReturn(true);
+
+        OrderNotificationConsumer consumer = new OrderNotificationConsumer(
+                telegramService, failedRepo, processedRepo, rabbitTemplate);
+
+        OrderNotificationEvent event = OrderNotificationEvent.builder()
+                .eventId("evt-dup-1")
+                .eventType("CREATED")
+                .orderCode("ORD-DUP-001")
+                .customerName("Dup User")
+                .totalAmount(new BigDecimal("100000"))
+                .status("PENDING")
+                .triggeredBy("admin")
+                .occurredAt(LocalDateTime.now().toString())
+                .simulateFailure(false)
+                .build();
+
+        consumer.handleOrderNotification(event, new Message(new byte[0], new MessageProperties()));
+        consumer.handleOrderNotification(event, new Message(new byte[0], new MessageProperties()));
+
+        verify(processedRepo, times(1)).save(any(ProcessedEvent.class));
+        verify(telegramService, times(1)).sendMessage(contains("ORD-DUP-001"));
     }
 }

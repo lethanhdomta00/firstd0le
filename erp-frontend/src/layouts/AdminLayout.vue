@@ -210,6 +210,12 @@
               <span class="menu-title-text">Quản lý Thông báo</span>
             </template>
           </el-menu-item>
+          <el-menu-item v-if="authStore.isAdmin" index="/rabbitmq">
+            <el-icon><Connection /></el-icon>
+            <template #title>
+              <span class="menu-title-text">Hàng đợi RabbitMQ</span>
+            </template>
+          </el-menu-item>
           <el-menu-item v-if="authStore.isAdmin" index="/settings">
             <el-icon><Setting /></el-icon>
             <template #title>
@@ -398,6 +404,10 @@
           <el-menu-item v-if="authStore.isAdmin" index="/announcements">
             <el-icon><BellFilled /></el-icon>
             <template #title>Quản lý Thông báo</template>
+          </el-menu-item>
+          <el-menu-item v-if="authStore.isAdmin" index="/rabbitmq">
+            <el-icon><Connection /></el-icon>
+            <template #title>Hàng đợi RabbitMQ</template>
           </el-menu-item>
           <el-menu-item v-if="authStore.isAdmin" index="/settings">
             <el-icon><Setting /></el-icon>
@@ -708,7 +718,8 @@ import {
   Stamp,
   Document,
   VideoPlay,
-  Management
+  Management,
+  Connection
 } from '@element-plus/icons-vue'
 
 const router = useRouter()
@@ -760,6 +771,7 @@ const currentRouteTitle = computed(() => {
   if (route.path.startsWith('/game-nso')) return 'Quản trị Game NSO'
   if (route.path.startsWith('/announcements')) return 'Quản lý Thông báo'
   if (route.path.startsWith('/jobs')) return 'Tác vụ tự động & Cron Jobs'
+  if (route.path.startsWith('/rabbitmq')) return 'Hàng đợi RabbitMQ & DLQ'
   if (route.path.startsWith('/settings')) return 'Cài đặt hệ thống'
   return 'Hệ thống ERP'
 })
@@ -773,6 +785,7 @@ const currentRouteBreadcrumb = computed(() => {
   if (route.path.startsWith('/game-nso')) return 'Quản trị Ninja School Online'
   if (route.path.startsWith('/announcements')) return 'Cài đặt truyền thông'
   if (route.path.startsWith('/jobs')) return 'Lập lịch hệ thống'
+  if (route.path.startsWith('/rabbitmq')) return 'Bất đồng bộ & Replay lỗi'
   if (route.path.startsWith('/settings')) return 'Trung tâm cấu hình & Phân quyền'
   return 'Trang chính'
 })
