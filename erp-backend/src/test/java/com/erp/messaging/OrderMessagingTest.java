@@ -41,6 +41,9 @@ class OrderMessagingTest {
     @Autowired
     private FailedQueueMessageRepository failedQueueMessageRepository;
 
+    @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
     private MockMvc mockMvc() {
         return MockMvcBuilders.webAppContextSetup(context)
                 .apply(springSecurity())
@@ -50,7 +53,12 @@ class OrderMessagingTest {
     @Test
     void producerShouldPublishOrderCreatedEventToExchange() {
         RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
-        OrderEventProducer producer = new OrderEventProducer(rabbitTemplate);
+        OutboxEventRepository outboxRepo = mock(OutboxEventRepository.class);
+        when(outboxRepo.save(any(OutboxEvent.class))).thenAnswer(inv -> inv.getArgument(0));
+        OutboxRelayScheduler relayScheduler = new OutboxRelayScheduler(outboxRepo, rabbitTemplate);
+        ReflectionTestUtils.setField(relayScheduler, "rabbitMqEnabled", true);
+
+        OrderEventProducer producer = new OrderEventProducer(rabbitTemplate, outboxRepo, relayScheduler);
         ReflectionTestUtils.setField(producer, "rabbitMqEnabled", true);
 
         OrderDto order = OrderDto.builder()
@@ -64,11 +72,11 @@ class OrderMessagingTest {
 
         producer.publishOrderEvent("CREATED", order, "admin");
 
-        verify(rabbitTemplate, times(1)).convertAndSend(
-                eq(RabbitMqConfig.ORDER_EXCHANGE),
-                eq(RabbitMqConfig.ORDER_CREATED_ROUTING_KEY),
-                any(OrderNotificationEvent.class)
-        );
+        verify(outboxRepo, times(1)).save(argThat(saved ->
+                "PENDING".equals(saved.getStatus())
+                        && "ORD-20261221-0099".equals(saved.getAggregateId())
+                        && RabbitMqConfig.ORDER_CREATED_ROUTING_KEY.equals(saved.getRoutingKey())
+        ));
     }
 
     @Test
@@ -220,5 +228,35 @@ class OrderMessagingTest {
 
         verify(processedRepo, times(1)).save(any(ProcessedEvent.class));
         verify(telegramService, times(1)).sendMessage(contains("ORD-DUP-001"));
+    }
+
+    @Test
+    void outboxRelayShouldPublishPendingEventAndMarkSent() {
+        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+        OutboxEvent pending = outboxEventRepository.save(OutboxEvent.builder()
+                .eventId("outbox-test-1")
+                .aggregateType("ORDER")
+                .aggregateId("ORD-OUTBOX-001")
+                .routingKey(RabbitMqConfig.ORDER_CREATED_ROUTING_KEY)
+                .payloadJson("{\"eventId\":\"outbox-test-1\",\"eventType\":\"CREATED\",\"orderCode\":\"ORD-OUTBOX-001\"}")
+                .status("PENDING")
+                .retryCount(0)
+                .createdAt(LocalDateTime.now())
+                .build());
+
+        OutboxRelayScheduler scheduler = new OutboxRelayScheduler(outboxEventRepository, rabbitTemplate);
+        ReflectionTestUtils.setField(scheduler, "rabbitMqEnabled", true);
+
+        int sent = scheduler.relayPendingEvents();
+        assertTrue(sent >= 1);
+
+        OutboxEvent reloaded = outboxEventRepository.findById(pending.getId()).orElseThrow();
+        assertEquals("SENT", reloaded.getStatus());
+        assertNotNull(reloaded.getSentAt());
+        verify(rabbitTemplate, atLeastOnce()).convertAndSend(
+                eq(RabbitMqConfig.ORDER_EXCHANGE),
+                eq(RabbitMqConfig.ORDER_CREATED_ROUTING_KEY),
+                any(OrderNotificationEvent.class)
+        );
     }
 }

@@ -6,13 +6,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Producer đẩy sự kiện đơn hàng lên RabbitMQ Exchange.
- * An toàn: nếu RabbitMQ chưa khởi động ở local, chỉ ghi log cảnh báo để không làm gián đoạn API tạo đơn.
+ * Producer đẩy sự kiện đơn hàng theo Transactional Outbox Pattern:
+ * Lưu OutboxEvent trong cùng DB Transaction với đơn hàng, sau khi commit mới đẩy lên RabbitMQ.
  */
 @Service
 @RequiredArgsConstructor
@@ -20,6 +23,10 @@ import java.util.UUID;
 public class OrderEventProducer {
 
     private final RabbitTemplate rabbitTemplate;
+    private final OutboxEventRepository outboxEventRepository;
+    private final OutboxRelayScheduler outboxRelayScheduler;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${erp.rabbitmq.enabled:true}")
     private boolean rabbitMqEnabled;
@@ -28,8 +35,9 @@ public class OrderEventProducer {
         if (order == null) {
             return;
         }
+        String eventId = UUID.randomUUID().toString();
         OrderNotificationEvent event = OrderNotificationEvent.builder()
-                .eventId(UUID.randomUUID().toString())
+                .eventId(eventId)
                 .eventType(eventType)
                 .orderId(order.getId())
                 .orderCode(order.getOrderCode())
@@ -46,7 +54,36 @@ public class OrderEventProducer {
                 ? RabbitMqConfig.ORDER_CREATED_ROUTING_KEY
                 : RabbitMqConfig.ORDER_STATUS_ROUTING_KEY;
 
-        sendEvent(routingKey, event);
+        String payloadJson;
+        try {
+            payloadJson = objectMapper.writeValueAsString(event);
+        } catch (Exception ex) {
+            log.warn("Lỗi serialize OutboxEvent [{}]: {}", eventId, ex.getMessage());
+            sendEvent(routingKey, event);
+            return;
+        }
+
+        OutboxEvent outbox = outboxEventRepository.save(OutboxEvent.builder()
+                .eventId(eventId)
+                .aggregateType("ORDER")
+                .aggregateId(order.getOrderCode())
+                .routingKey(routingKey)
+                .payloadJson(payloadJson)
+                .status("PENDING")
+                .retryCount(0)
+                .createdAt(LocalDateTime.now())
+                .build());
+
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    outboxRelayScheduler.tryPublishOutbox(outbox);
+                }
+            });
+        } else {
+            outboxRelayScheduler.tryPublishOutbox(outbox);
+        }
     }
 
     public void sendEvent(String routingKey, OrderNotificationEvent event) {

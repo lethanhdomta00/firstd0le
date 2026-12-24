@@ -14,6 +14,26 @@
         </div>
       </div>
       <div class="rmq-actions">
+        <el-popover placement="bottom-end" :width="250" trigger="click">
+          <template #reference>
+            <el-button :icon="Key" plain title="Xem tài khoản RabbitMQ UI">
+              Tài khoản UI
+            </el-button>
+          </template>
+          <div class="rmq-cred-popover">
+            <div class="rmq-cred-title">Đăng nhập RabbitMQ UI</div>
+            <div class="rmq-cred-row">
+              <span class="rmq-cred-label">User:</span>
+              <code class="rmq-cred-val">admin</code>
+              <el-button size="small" text :icon="CopyDocument" @click="copyText('admin', 'Username')" />
+            </div>
+            <div class="rmq-cred-row">
+              <span class="rmq-cred-label">Pass:</span>
+              <code class="rmq-cred-val">admin123</code>
+              <el-button size="small" text :icon="CopyDocument" @click="copyText('admin123', 'Mật khẩu')" />
+            </div>
+          </div>
+        </el-popover>
         <el-button :icon="Monitor" plain @click="openRabbitUi">
           Mở RabbitMQ UI (15672)
         </el-button>
@@ -283,6 +303,59 @@
             </el-table-column>
           </el-table>
         </el-tab-pane>
+
+        <el-tab-pane label="Outbox Pattern (Zero Lost Events)" name="outbox">
+          <div class="rmq-toolbar">
+            <div class="rmq-section-desc" style="margin-top: 0;">
+              Sự kiện được lưu cùng DB Transaction với đơn hàng. Nếu RabbitMQ tạm tắt, Worker tự đẩy bù mỗi 5 giây khi RabbitMQ bật lại.
+            </div>
+            <div class="rmq-actions">
+              <el-button size="small" type="primary" plain :icon="RefreshRight" :loading="relaying" @click="handleTriggerRelay">
+                Chạy Outbox Relay ngay
+              </el-button>
+            </div>
+          </div>
+
+          <el-table
+            :data="outboxEvents"
+            v-loading="loading"
+            stripe
+            empty-text="Chưa có bản ghi Outbox nào (hãy thử tạo đơn hàng trên ERP)"
+            style="width: 100%"
+          >
+            <el-table-column label="Đơn hàng / Event" min-width="210">
+              <template #default="{ row }">
+                <div class="rmq-order-code">{{ row.aggregateId || 'N/A' }}</div>
+                <div class="rmq-event-id" :title="row.eventId">{{ row.eventId }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="Routing Key" min-width="190">
+              <template #default="{ row }">
+                <code>{{ row.routingKey }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column label="Trạng thái" width="120" align="center">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'SENT' ? 'success' : (row.status === 'PENDING' ? 'warning' : 'danger')" effect="light">
+                  {{ row.status }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="Thử lại" width="85" align="center">
+              <template #default="{ row }">
+                <span>{{ row.retryCount }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="Thời gian" width="165">
+              <template #default="{ row }">
+                <div class="rmq-time">{{ formatDateTime(row.createdAt) }}</div>
+                <div v-if="row.sentAt" class="rmq-time-sub">
+                  Sent: {{ formatDateTime(row.sentAt) }}
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
       </el-tabs>
     </div>
 
@@ -313,7 +386,8 @@ import {
   Loading,
   View,
   RefreshRight,
-  CopyDocument
+  CopyDocument,
+  Key
 } from '@element-plus/icons-vue'
 import api from '../api'
 
@@ -340,6 +414,8 @@ const activeTab = ref('dlq')
 const messages = ref([])
 const processedEvents = ref([])
 const processedTotal = ref(0)
+const outboxEvents = ref([])
+const relaying = ref(false)
 const loading = ref(false)
 const publishing = ref(false)
 const replayingId = ref(null)
@@ -385,6 +461,9 @@ const fetchMessages = async () => {
       const res = await api.get('/admin/rabbitmq/processed-events', { params: { page: 0, size: 20 } })
       processedEvents.value = res.data?.content ?? []
       processedTotal.value = res.data?.totalElements ?? 0
+    } else if (activeTab.value === 'outbox') {
+      const res = await api.get('/admin/rabbitmq/outbox-events', { params: { page: 0, size: 20 } })
+      outboxEvents.value = res.data?.content ?? []
     } else {
       const params = { page: currentPage.value, size: pageSize }
       if (statusFilter.value) params.status = statusFilter.value
@@ -396,6 +475,19 @@ const fetchMessages = async () => {
     ElMessage.error(err.response?.data?.message || 'Không tải được dữ liệu RabbitMQ')
   } finally {
     loading.value = false
+  }
+}
+
+const handleTriggerRelay = async () => {
+  relaying.value = true
+  try {
+    const res = await api.post('/admin/rabbitmq/outbox-relay')
+    ElMessage.success(res.data?.message || 'Đã chạy Outbox Relay!')
+    await fetchMessages()
+  } catch (err) {
+    ElMessage.error(err.response?.data?.message || 'Chạy Outbox Relay thất bại')
+  } finally {
+    relaying.value = false
   }
 }
 
@@ -474,6 +566,15 @@ const openRabbitUi = () => {
   window.open('http://localhost:15672', '_blank', 'noopener,noreferrer')
 }
 
+const copyText = async (text, label) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(`Đã copy ${label}: ${text}`)
+  } catch {
+    ElMessage.info(`${label}: ${text}`)
+  }
+}
+
 onMounted(fetchMessages)
 onUnmounted(stopCountdown)
 </script>
@@ -542,6 +643,41 @@ onUnmounted(stopCountdown)
 .rmq-actions .el-button {
   white-space: nowrap;
   height: 34px;
+}
+
+.rmq-cred-popover {
+  color: #0f172a;
+}
+
+.rmq-cred-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 8px;
+}
+
+.rmq-cred-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.rmq-cred-label {
+  font-size: 12.5px;
+  color: #64748b;
+  width: 38px;
+}
+
+.rmq-cred-val {
+  flex: 1;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 /* Sơ đồ luồng trực quan */

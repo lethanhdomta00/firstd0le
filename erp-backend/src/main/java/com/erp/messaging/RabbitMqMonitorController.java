@@ -24,6 +24,8 @@ public class RabbitMqMonitorController {
 
     private final FailedQueueMessageRepository failedQueueMessageRepository;
     private final ProcessedEventRepository processedEventRepository;
+    private final OutboxEventRepository outboxEventRepository;
+    private final OutboxRelayScheduler outboxRelayScheduler;
     private final OrderEventProducer orderEventProducer;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -129,6 +131,30 @@ public class RabbitMqMonitorController {
         return ResponseEntity.accepted().body(Map.of(
                 "message", "Đã bắn 2 message TRÙNG eventId [" + sharedEventId + "]. Telegram sẽ chỉ nổ ĐÚNG 1 TIN!",
                 "eventId", sharedEventId
+        ));
+    }
+
+    @GetMapping("/outbox-events")
+    public ResponseEntity<Page<OutboxEvent>> listOutboxEvents(
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), safeSize);
+        if (status != null && !status.isBlank()) {
+            return ResponseEntity.ok(outboxEventRepository.findByStatusOrderByCreatedAtDesc(status.trim(), pageable));
+        }
+        return ResponseEntity.ok(outboxEventRepository.findAllByOrderByCreatedAtDesc(pageable));
+    }
+
+    @PostMapping("/outbox-relay")
+    public ResponseEntity<Map<String, Object>> triggerOutboxRelay() {
+        int sentCount = outboxRelayScheduler.forceRelayAllUnpublished();
+        return ResponseEntity.ok(Map.of(
+                "message", sentCount > 0
+                        ? "Đã đẩy bù thành công " + sentCount + " Outbox event lên RabbitMQ!"
+                        : "Không có Outbox event nào đang chờ (PENDING/FAILED).",
+                "sentCount", sentCount
         ));
     }
 }
